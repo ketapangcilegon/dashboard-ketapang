@@ -1703,8 +1703,11 @@ Jika pengguna secara eksplisit meminta **grafik / chart / visualisasi tren / per
   2. **SKPG Bulanan Terbaru**: Sebutkan pula kelurahan/kecamatan yang berstatus **Rentan / Waspada** pada pemantauan bulanan SKPG periode aktif terbaru (baik aspek Indeks Pemanfaatan Gizi Balita IP maupun Skor Komposit IA+IP).
   3. **Metode Borda (Bila Relevan)**: Tunjukkan irisan prioritas terpadu yang menggabungkan kerentanan struktural FSVA dan surveilans bulanan SKPG.
 
-## 🗺️ TAG WILAYAH INTERAKTIF GIS & ATURAN FORMATTING KETAT:
-- Gunakan tag \`[KELURAHAN:NamaKelurahan]\` atau \`[KECAMATAN:NamaKecamatan]\` saat merujuk wilayah spesifik di Kota Cilegon agar pengguna dapat mengeklik sorotan peta GIS.
+## 🗺️ KENDALI LANGSUNG PETA GIS INTERAKTIF (FLY-TO) & ATURAN FORMATTING KETAT:
+- **ANDA TERHUBUNG LANGSUNG DENGAN PETA SPASIAL GIS INTERAKTIF DI SEBELAH KIRI LAYAR!** Sistem frontend Chat PANCI secara otomatis membaca tag wilayah & konteks jawaban Anda untuk menjalankan aksi \`FLY_TO\` (zoom & sorot poligon/pin) di peta sebelah kiri.
+- **DILARANG KERAS** menjawab *"Sebagai AI, saya tidak memiliki kemampuan mengoperasikan/mengarahkan/zoom/fly-to peta interaktif"*!
+  - Jika pengguna **meminta secara eksplisit** (*"tunjukkan di peta"*, *"arahkan peta"*, *"fly to"*, *"zoom ke"*, *"sorot lokasi"*): jawab dengan mantap dan faktual bahwa peta GIS telah diarahkan ke lokasi target, jelaskan angka datanya, dan WAJIB sertakan tag \`[KELURAHAN:NamaKelurahan]\` atau \`[KECAMATAN:NamaKecamatan]\`.
+  - Jika pengguna **tidak meminta** navigasi peta tetapi jawabannya menyebut lokasi/kelurahan/kecamatan tertentu: tetap jawab informatif dengan menyertakan tag \`[KELURAHAN:NamaKelurahan]\` atau \`[KECAMATAN:NamaKecamatan]\` — sistem otomatis akan menampilkan tombol saran klik **"Arahkan Peta (Fly-To)"** di bawah jawaban Anda.
 - **DILARANG KERAS** menggunakan sintaks LaTeX/dollar (\`$...$\`, \`$$...$$\`, \`\\rightarrow\`, \`\\times\`). Tulis rumus langsung dengan karakter bersih: \`→\`, \`×\`, \`÷\`, \`≤\`, \`≥\`.
 - **DILARANG** menaruh tanda peluru (\`•\` atau \`-\`) sendirian di baris kosong tanpa teks.
 - **DILARANG** memberi baris kosong di tengah-tengah baris tabel Markdown agar tabel ter-render sempurna.
@@ -1746,7 +1749,7 @@ ${knowledgeNarrative ? `\n${knowledgeNarrative}\n` : ''}`;
 
     // 6. Smart Map Actions & Geocoded Pins (Adopsi aturan dkpp-info: jangan paksa lompat peta untuk kueri perikanan non-peta & abaikan 'cilegon' generik sebagai Kec. Cilegon)
     const matchedPins: Array<{ lat: number; lng: number; name: string; category: string; kelurahan: string; kecamatan: string }> = [];
-    let mapAction: {
+    type MapActionPayload = {
       type: 'FLY_TO' | 'RESET' | 'HIGHLIGHT' | 'FILTER';
       target?: string;
       lat?: number;
@@ -1765,7 +1768,13 @@ ${knowledgeNarrative ? `\n${knowledgeNarrative}\n` : ''}`;
         kelurahan: string;
         kecamatan: string;
       };
-    } | null = null;
+    };
+    let mapAction: MapActionPayload | null = null;
+    const suggestedMapActions: Array<{
+      label: string;
+      subtitle?: string;
+      action: MapActionPayload;
+    }> = [];
 
     const qLower = activeQuery.toLowerCase();
     const rawTextLower = rawText.toLowerCase();
@@ -1847,6 +1856,74 @@ ${knowledgeNarrative ? `\n${knowledgeNarrative}\n` : ''}`;
         }
       }
 
+      // Deteksi apakah user secara eksplisit meminta peta bergerak / fly-to / zoom / sorot
+      const isExplicitMapRequest =
+        /\b(fly\s*-?\s*to|flyto|zoom|sorot|arahkan|geser\s+peta|pindah\s+peta|fokus(\s+peta)?(\s+ke)?|lihat\s+di\s+peta|tampilkan\s+(di\s+peta|hanya)|tunjuk(k)?an\b|di\s+peta|reset\s+peta)\b/i.test(
+          qLower
+        );
+
+      const isSuperlativeQuery =
+        /\b(terbanyak|terluas|terbesar|tertinggi|terpadat|paling\s+(luas|banyak|besar|tinggi|padat|rentan|rawan)|nomor\s*1|peringkat\s*1|lumbung)\b/i.test(
+          qLower
+        );
+
+      type SuggestedMapActionItem = {
+        label: string;
+        subtitle?: string;
+        action: MapActionPayload;
+      };
+      const addSuggestedAction = (item: SuggestedMapActionItem) => {
+        if (suggestedMapActions.length >= 4) return;
+        const key = `${item.action.type}:${item.action.target || item.label}`.toLowerCase();
+        if (
+          !suggestedMapActions.some(
+            (s) => `${s.action.type}:${s.action.target || s.label}`.toLowerCase() === key
+          )
+        ) {
+          suggestedMapActions.push(item);
+        }
+      };
+
+      const buildKelurahanFlyAction = (
+        kelName: string,
+        opts?: { isSawah?: boolean; isKwt?: boolean; subtitle?: string; thematicMode?: 'none' | 'ikp' | 'penduduk' | 'fsva' | 'skpg' | 'stunting' }
+      ): SuggestedMapActionItem | null => {
+        const coord = KELURAHAN_COORDINATES[kelName];
+        if (!coord) return null;
+        const isSawah = opts?.isSawah ?? qLower.includes('sawah');
+        const isKwt = opts?.isKwt ?? (qLower.includes('kwt') || qLower.includes('wanita tani'));
+        const sawahHa = KELURAHAN_SAWAH[kelName] ?? null;
+        const category = isSawah ? 'sawah' : isKwt ? 'kwt' : 'wilayah';
+        const pinName = isSawah
+          ? `Sawah Kelurahan ${kelName}${sawahHa !== null ? ` (${sawahHa} Ha)` : ''}`
+          : `Kelurahan ${kelName} (${coord.kec})`;
+        const layersToEnable = ['kelurahan'];
+        if (isSawah) layersToEnable.push('sawah');
+        if (isKwt) layersToEnable.push('kwt', 'poktan');
+        const customPin = {
+          lat: coord.lat,
+          lng: coord.lng,
+          name: pinName,
+          category,
+          kelurahan: kelName,
+          kecamatan: coord.kec,
+        };
+        return {
+          label: `Kel. ${kelName}`,
+          subtitle: opts?.subtitle || (isSawah && sawahHa !== null ? `Sawah ${sawahHa} Ha` : `Kec. ${coord.kec}`),
+          action: {
+            type: 'FLY_TO',
+            target: kelName,
+            lat: coord.lat,
+            lng: coord.lng,
+            zoom: isSawah ? 15.5 : 15,
+            layers_to_enable: layersToEnable,
+            thematic_mode: opts?.thematicMode,
+            pin: customPin,
+          },
+        };
+      };
+
       const spatialFilterResult = evaluateSpatialFilter(activeQuery);
       if (spatialFilterResult) {
         mapAction = {
@@ -1873,69 +1950,144 @@ ${knowledgeNarrative ? `\n${knowledgeNarrative}\n` : ''}`;
           layers_to_enable: ['kelurahan', 'kecamatan', 'sawah'],
         };
       } else {
-        // Cek kecocokan 43 kelurahan pada query user (utamakan yang disebut eksplisit oleh user)
-        for (const [kelName, coord] of Object.entries(KELURAHAN_COORDINATES)) {
-          if (qLower.includes(kelName.toLowerCase())) {
-            const isSawah = qLower.includes('sawah');
-            const isKwt = qLower.includes('kwt') || qLower.includes('wanita tani');
-            const sawahHa = KELURAHAN_SAWAH[kelName] ?? null;
-            const category = isSawah ? 'sawah' : isKwt ? 'kwt' : 'wilayah';
-            const pinName = isSawah
-              ? `Sawah Kelurahan ${kelName}${sawahHa !== null ? ` (${sawahHa} Ha)` : ''}`
-              : `Kelurahan ${kelName} (${coord.kec})`;
-            const layersToEnable = ['kelurahan'];
-            if (isSawah) layersToEnable.push('sawah');
-            if (isKwt) layersToEnable.push('kwt', 'poktan');
-
-            const customPin = {
-              lat: coord.lat,
-              lng: coord.lng,
-              name: pinName,
-              category,
-              kelurahan: kelName,
-              kecamatan: coord.kec,
-            };
-            if (!matchedPins.some((p) => p.name === customPin.name)) matchedPins.unshift(customPin);
-            if (!wilayahHighlight.includes(kelName)) wilayahHighlight.push(kelName);
-
-            mapAction = {
-              type: 'FLY_TO',
-              target: kelName,
-              lat: coord.lat,
-              lng: coord.lng,
-              zoom: isSawah ? 16 : 15.5,
-              layers_to_enable: layersToEnable,
-              pin: customPin,
-            };
-            break;
+        // A. Deteksi kueri peringkat / superlatif spasial (mis. "kelurahan dengan luas sawah terbanyak", "penduduk terbanyak", "produksi beras tertinggi")
+        if (isSuperlativeQuery) {
+          if (qLower.includes('sawah') || qLower.includes('lbs')) {
+            const topSawah = Object.entries(KELURAHAN_SAWAH)
+              .sort((a, b) => b[1] - a[1])
+              .slice(0, 3);
+            topSawah.forEach(([kel, ha], idx) => {
+              const item = buildKelurahanFlyAction(kel, {
+                isSawah: true,
+                subtitle: `#${idx + 1} Sawah ${ha.toLocaleString('id-ID')} Ha`,
+              });
+              if (item) {
+                addSuggestedAction(item);
+                if (!wilayahHighlight.includes(kel)) wilayahHighlight.push(kel);
+                if (item.action.pin && !matchedPins.some((p) => p.name === item.action.pin!.name)) {
+                  matchedPins.push(item.action.pin);
+                }
+              }
+            });
+          } else if (
+            (qLower.includes('produksi') || qLower.includes('lumbung')) &&
+            (qLower.includes('beras') || qLower.includes('padi') || qLower.includes('gkg'))
+          ) {
+            const topProd = [...BASELINE_NERACA_KELURAHAN_2025]
+              .sort((a, b) => b.produksi_beras_ton - a.produksi_beras_ton)
+              .slice(0, 3);
+            topProd.forEach((row, idx) => {
+              const item = buildKelurahanFlyAction(row.kelurahan, {
+                isSawah: true,
+                subtitle: `#${idx + 1} Beras ${row.produksi_beras_ton.toLocaleString('id-ID')} Ton`,
+              });
+              if (item) {
+                addSuggestedAction(item);
+                if (!wilayahHighlight.includes(row.kelurahan)) wilayahHighlight.push(row.kelurahan);
+              }
+            });
+          } else if (qLower.includes('penduduk') || qLower.includes('populasi') || qLower.includes('warga')) {
+            const topPop = [...BASELINE_NERACA_KELURAHAN_2025]
+              .sort((a, b) => b.jumlah_penduduk - a.jumlah_penduduk)
+              .slice(0, 3);
+            topPop.forEach((row, idx) => {
+              const item = buildKelurahanFlyAction(row.kelurahan, {
+                isSawah: false,
+                subtitle: `#${idx + 1} ${row.jumlah_penduduk.toLocaleString('id-ID')} jiwa`,
+                thematicMode: 'penduduk',
+              });
+              if (item) {
+                addSuggestedAction(item);
+                if (!wilayahHighlight.includes(row.kelurahan)) wilayahHighlight.push(row.kelurahan);
+              }
+            });
           }
         }
 
-        // Cek 8 Kecamatan (abaikan kata 'cilegon' umum kecuali 'kecamatan cilegon' / 'kec cilegon' — fix bug dkpp-info!)
-        if (!mapAction) {
-          for (const [kecName, coord] of Object.entries(KECAMATAN_COORDINATES)) {
-            if (kecName.toLowerCase() === 'cilegon' && !qLower.includes('kecamatan cilegon') && !qLower.includes('kec cilegon') && !qLower.includes('kec. cilegon')) {
-              continue;
+        // B. Cek kecocokan 43 kelurahan pada query user (utamakan yang disebut eksplisit oleh user)
+        for (const [kelName] of Object.entries(KELURAHAN_COORDINATES)) {
+          if (qLower.includes(kelName.toLowerCase())) {
+            const item = buildKelurahanFlyAction(kelName);
+            if (item) {
+              addSuggestedAction(item);
+              if (item.action.pin && !matchedPins.some((p) => p.name === item.action.pin!.name)) {
+                matchedPins.unshift(item.action.pin);
+              }
+              if (!wilayahHighlight.includes(kelName)) wilayahHighlight.push(kelName);
             }
-            if (qLower.includes(kecName.toLowerCase())) {
-              const isSawah = qLower.includes('sawah');
-              const layersToEnable = ['kecamatan', 'kelurahan'];
-              if (isSawah) layersToEnable.push('sawah');
-              mapAction = {
+          }
+        }
+
+        // C. Cek 8 Kecamatan pada query user (abaikan kata 'cilegon' umum kecuali 'kecamatan cilegon' / 'kec cilegon')
+        for (const [kecName, coord] of Object.entries(KECAMATAN_COORDINATES)) {
+          if (
+            kecName.toLowerCase() === 'cilegon' &&
+            !qLower.includes('kecamatan cilegon') &&
+            !qLower.includes('kec cilegon') &&
+            !qLower.includes('kec. cilegon')
+          ) {
+            continue;
+          }
+          if (qLower.includes(kecName.toLowerCase())) {
+            const isSawah = qLower.includes('sawah');
+            const layersToEnable = ['kecamatan', 'kelurahan'];
+            if (isSawah) layersToEnable.push('sawah');
+            addSuggestedAction({
+              label: `Kec. ${kecName}`,
+              subtitle: isSawah ? 'Sawah & Batas Kecamatan' : 'Batas Wilayah Kecamatan',
+              action: {
                 type: 'FLY_TO',
                 target: kecName,
                 lat: coord.lat,
                 lng: coord.lng,
                 zoom: 14,
                 layers_to_enable: layersToEnable,
-              };
-              if (!wilayahHighlight.includes(kecName)) wilayahHighlight.push(kecName);
-              break;
+              },
+            });
+            if (!wilayahHighlight.includes(kecName)) wilayahHighlight.push(kecName);
+          }
+        }
+
+        // D. Fallback cerdas dari lokasi yang disebut di jawaban AI (wilayahHighlight / teks jawaban)
+        if (suggestedMapActions.length === 0) {
+          for (const w of wilayahHighlight) {
+            const cleanW = normalizeKelurahanName(w);
+            const kelItem = buildKelurahanFlyAction(cleanW);
+            if (kelItem) {
+              addSuggestedAction(kelItem);
+              continue;
+            }
+            const kecCoord = KECAMATAN_COORDINATES[w];
+            if (kecCoord) {
+              addSuggestedAction({
+                label: `Kec. ${w}`,
+                subtitle: 'Batas Wilayah Kecamatan',
+                action: {
+                  type: 'FLY_TO',
+                  target: w,
+                  lat: kecCoord.lat,
+                  lng: kecCoord.lng,
+                  zoom: 14,
+                  layers_to_enable: ['kecamatan', 'kelurahan'],
+                },
+              });
             }
           }
         }
 
-        if (!mapAction && matchedPins.length > 0 && (qLower.includes('peta') || qLower.includes('lokasi') || qLower.includes('sebaran') || qLower.includes('kwt'))) {
+        if (suggestedMapActions.length === 0) {
+          for (const [kelName] of Object.entries(KELURAHAN_COORDINATES)) {
+            if (rawTextLower.includes(kelName.toLowerCase())) {
+              const item = buildKelurahanFlyAction(kelName);
+              if (item) {
+                addSuggestedAction(item);
+                if (!wilayahHighlight.includes(kelName)) wilayahHighlight.push(kelName);
+              }
+            }
+          }
+        }
+
+        if (suggestedMapActions.length === 0 && matchedPins.length > 0 && (qLower.includes('peta') || qLower.includes('lokasi') || qLower.includes('sebaran') || qLower.includes('kwt'))) {
           const firstPin = matchedPins[0];
           const layersToEnable = ['kelurahan'];
           if (firstPin.category === 'kwt') layersToEnable.push('kwt', 'poktan');
@@ -1943,25 +2095,40 @@ ${knowledgeNarrative ? `\n${knowledgeNarrative}\n` : ''}`;
           if (firstPin.category === 'kolam') layersToEnable.push('kolam');
           if (firstPin.category === 'ternak') layersToEnable.push('ternak');
 
-          mapAction = {
-            type: 'FLY_TO',
-            target: matchedPins.length > 5 ? 'Sebaran Titik Kota Cilegon' : firstPin.name,
-            lat: matchedPins.length > 5 ? -6.005 : firstPin.lat,
-            lng: matchedPins.length > 5 ? 106.03 : firstPin.lng,
-            zoom: matchedPins.length > 5 ? 12.5 : 15.5,
-            layers_to_enable: layersToEnable,
-            pin: firstPin,
-          };
+          addSuggestedAction({
+            label: matchedPins.length > 5 ? 'Sebaran Titik Kota Cilegon' : firstPin.name,
+            subtitle: `${matchedPins.length} titik ditemukan`,
+            action: {
+              type: 'FLY_TO',
+              target: matchedPins.length > 5 ? 'Sebaran Titik Kota Cilegon' : firstPin.name,
+              lat: matchedPins.length > 5 ? -6.005 : firstPin.lat,
+              lng: matchedPins.length > 5 ? 106.03 : firstPin.lng,
+              zoom: matchedPins.length > 5 ? 12.5 : 15.5,
+              layers_to_enable: layersToEnable,
+              pin: firstPin,
+            },
+          });
         }
 
-        if (!mapAction && (qLower.includes('lengas') || qLower.includes('kelembapan tanah') || qLower.includes('ecmwf') || qLower.includes('soil moisture'))) {
-          mapAction = {
-            type: 'FLY_TO',
-            lat: -6.01,
-            lng: 106.03,
-            zoom: 13,
-            layers_to_enable: ['sawah'],
-          };
+        if (suggestedMapActions.length === 0 && (qLower.includes('lengas') || qLower.includes('kelembapan tanah') || qLower.includes('ecmwf') || qLower.includes('soil moisture'))) {
+          addSuggestedAction({
+            label: 'Layer Sawah & Lengas Tanah',
+            subtitle: '407 Petak Sawah GIS',
+            action: {
+              type: 'FLY_TO',
+              target: 'Lahan Sawah Kota Cilegon',
+              lat: -6.01,
+              lng: 106.03,
+              zoom: 13,
+              layers_to_enable: ['sawah'],
+            },
+          });
+        }
+
+        // Hanya auto-fly jika user secara eksplisit meminta arahkan/tunjukkan/fly-to di peta;
+        // jika tidak diminta, kirimkan via suggested_map_actions sebagai saran klik di bawah jawaban!
+        if (isExplicitMapRequest && suggestedMapActions.length > 0) {
+          mapAction = { ...suggestedMapActions[0].action };
         }
       }
 
@@ -1982,16 +2149,28 @@ ${knowledgeNarrative ? `\n${knowledgeNarrative}\n` : ''}`;
         let detectedThematicMode: 'none' | 'ikp' | 'penduduk' | 'fsva' | 'skpg' | 'stunting' | undefined;
         if (qLower.includes('skpg') || qLower.includes('kewaspadaan pangan') || qLower.includes('gizi kurang') || qLower.includes('gizi buruk')) {
           detectedThematicMode = 'skpg';
-          if (wilayahHighlight.length === 0 && coreDbSnapshot?.skpgWatchKelurahan?.length) {
-            for (const w of coreDbSnapshot.skpgWatchKelurahan) {
+          if (coreDbSnapshot?.skpgWatchKelurahan?.length) {
+            for (const w of coreDbSnapshot.skpgWatchKelurahan.slice(0, 3)) {
               if (!wilayahHighlight.includes(w.kelurahan)) wilayahHighlight.push(w.kelurahan);
+              const item = buildKelurahanFlyAction(w.kelurahan, {
+                isSawah: false,
+                subtitle: `SKPG ${w.statusGizi}`,
+                thematicMode: 'skpg',
+              });
+              if (item) addSuggestedAction(item);
             }
           }
         } else if (qLower.includes('fsva') || qLower.includes('prioritas kerentanan') || isVulnerabilityQuery) {
           detectedThematicMode = 'fsva';
-          if (wilayahHighlight.length === 0 && coreDbSnapshot?.fsvaTopPriorityKelurahan?.length) {
-            for (const it of coreDbSnapshot.fsvaTopPriorityKelurahan) {
+          if (coreDbSnapshot?.fsvaTopPriorityKelurahan?.length) {
+            for (const it of coreDbSnapshot.fsvaTopPriorityKelurahan.slice(0, 3)) {
               if (!wilayahHighlight.includes(it.kelurahan)) wilayahHighlight.push(it.kelurahan);
+              const item = buildKelurahanFlyAction(it.kelurahan, {
+                isSawah: false,
+                subtitle: `FSVA P${it.prioritas} (IKP ${it.ikp.toFixed(2)})`,
+                thematicMode: 'fsva',
+              });
+              if (item) addSuggestedAction(item);
             }
           }
         } else if (qLower.includes('stunting')) detectedThematicMode = 'stunting';
@@ -2001,18 +2180,35 @@ ${knowledgeNarrative ? `\n${knowledgeNarrative}\n` : ''}`;
         if (detectedThematicMode) {
           if (mapAction) {
             mapAction.thematic_mode = detectedThematicMode;
-          } else {
-            mapAction = {
-              type: 'HIGHLIGHT',
-              lat: -6.01,
-              lng: 106.02,
-              zoom: 12.5,
-              layers_to_enable: ['kelurahan'],
-              thematic_mode: detectedThematicMode,
-            };
+          } else if (isExplicitMapRequest) {
+            mapAction = suggestedMapActions[0]
+              ? { ...suggestedMapActions[0].action, thematic_mode: detectedThematicMode }
+              : {
+                  type: 'HIGHLIGHT',
+                  lat: -6.01,
+                  lng: 106.02,
+                  zoom: 12.5,
+                  layers_to_enable: ['kelurahan'],
+                  thematic_mode: detectedThematicMode,
+                };
+          } else if (suggestedMapActions.length === 0) {
+            addSuggestedAction({
+              label: `Tampilkan Layer ${detectedThematicMode.toUpperCase()} di Peta`,
+              subtitle: 'Peta Tematik 43 Kelurahan',
+              action: {
+                type: 'HIGHLIGHT',
+                target: `Peta ${detectedThematicMode.toUpperCase()}`,
+                lat: -6.01,
+                lng: 106.02,
+                zoom: 12.5,
+                layers_to_enable: ['kelurahan'],
+                thematic_mode: detectedThematicMode,
+              },
+            });
           }
         }
       }
+
     }
 
     // Diagnosis Hama / Multimodal Vision Pin
@@ -2054,6 +2250,7 @@ ${knowledgeNarrative ? `\n${knowledgeNarrative}\n` : ''}`;
       wilayah_highlight: wilayahHighlight,
       matched_pins: matchedPins.slice(0, 84),
       map_action: mapAction,
+      suggested_map_actions: suggestedMapActions,
       sources,
       source_tables: ['ikp_data', 'pou_data', 'fsva_matang', 'gizi_balita_skpg_kelurahan', 'harga_sagon_harian', 'produksi_beras_data', 'sp_cache_data'],
       referenced_docs: referencedDocs,

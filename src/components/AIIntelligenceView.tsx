@@ -67,7 +67,14 @@ export default function AIIntelligenceView() {
   }, []);
 
   const handleMapAction = useCallback((action: MapAction) => {
-    setMapAction(action);
+    setMapAction({ ...action });
+    if (typeof window !== 'undefined') {
+      if (window.innerWidth >= 768) {
+        setActiveTab((prev) => (prev === 'chat' ? 'split' : prev));
+      } else {
+        setActiveTab('map');
+      }
+    }
   }, []);
 
   // Handler Reverse Intelligence & Agri-Advisory dari klik peta

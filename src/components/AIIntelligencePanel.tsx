@@ -23,6 +23,7 @@ import {
   BookOpen,
   Database,
   MapPin,
+  Navigation,
 } from 'lucide-react';
 
 import { KELURAHAN_COORDINATES } from '@/lib/kamera-normatif';
@@ -82,6 +83,7 @@ interface Message {
   ews_panel?: EwsPanelData;
   gkg_panel?: GkgPanelData;
   mapAction?: MapAction;
+  suggestedMapActions?: SuggestedMapAction[];
   timestamp: Date;
   imageUrl?: string;
 }
@@ -126,6 +128,12 @@ export interface MapAction {
   filteredWilayah?: string[];
   filterActive?: boolean;
   filterLabel?: string;
+}
+
+export interface SuggestedMapAction {
+  label: string;
+  subtitle?: string;
+  action: MapAction;
 }
 
 interface AIIntelligencePanelProps {
@@ -530,9 +538,23 @@ export default function AIIntelligencePanel({
     scrollToBottom(true);
   }, [messages, loading, scrollToBottom]);
 
+  const KECAMATAN_COORDS_LOCAL: Record<string, { lat: number; lng: number }> = {
+    Cibeber: { lat: -6.035, lng: 106.065 },
+    Cilegon: { lat: -6.022, lng: 106.050 },
+    Citangkil: { lat: -6.012, lng: 106.015 },
+    Ciwandan: { lat: -6.030, lng: 105.975 },
+    Gerogol: { lat: -5.975, lng: 106.000 },
+    Grogol: { lat: -5.975, lng: 106.000 },
+    Jombang: { lat: -6.012, lng: 106.055 },
+    'Pulo Merak': { lat: -5.930, lng: 106.000 },
+    Pulomerak: { lat: -5.930, lng: 106.000 },
+    Purwakarta: { lat: -5.995, lng: 106.025 },
+  };
+
   const handleWilayahClick = (wilayahName: string) => {
-    const cleanName = wilayahName.replace(/^Kelurahan\s+|^Kecamatan\s+/i, '').trim();
+    const cleanName = wilayahName.replace(/^Kelurahan\s+|^Kel\.?\s+|^Kecamatan\s+|^Kec\.?\s+/i, '').trim();
     const coord = KELURAHAN_COORDINATES[cleanName];
+    const kecCoord = KECAMATAN_COORDS_LOCAL[cleanName];
     if (coord && onMapAction) {
       onMapAction({
         type: 'FLY_TO',
@@ -550,9 +572,30 @@ export default function AIIntelligencePanel({
           kecamatan: coord.kec,
         },
       });
+    } else if (kecCoord && onMapAction) {
+      onMapAction({
+        type: 'FLY_TO',
+        target: cleanName,
+        lat: kecCoord.lat,
+        lng: kecCoord.lng,
+        zoom: 14,
+        layersToEnable: ['kecamatan', 'kelurahan', 'sawah'],
+      });
     }
     if (onWilayahHighlight) {
       onWilayahHighlight([cleanName]);
+    }
+  };
+
+  const handleTriggerSuggestedAction = (sug: SuggestedMapAction) => {
+    if (onMapAction) {
+      onMapAction({ ...sug.action });
+    }
+    if (sug.action.target && onWilayahHighlight) {
+      onWilayahHighlight([sug.action.target]);
+    }
+    if (sug.action.pin && onPinsHighlight) {
+      onPinsHighlight([sug.action.pin]);
     }
   };
 
@@ -707,6 +750,31 @@ export default function AIIntelligencePanel({
             }
           : undefined;
 
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const parsedSuggestedMapActions: SuggestedMapAction[] = Array.isArray(data.suggested_map_actions)
+          ? data.suggested_map_actions
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any
+              .filter((s: any) => s && s.action)
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any
+              .map((s: any) => ({
+                label: String(s.label || s.action.target || 'Lihat di Peta'),
+                subtitle: s.subtitle ? String(s.subtitle) : undefined,
+                action: {
+                  type: s.action.type,
+                  target: s.action.target,
+                  lat: s.action.lat,
+                  lng: s.action.lng,
+                  zoom: s.action.zoom,
+                  layersToEnable: s.action.layers_to_enable || s.action.layersToEnable,
+                  pin: s.action.pin,
+                  thematicMode: s.action.thematic_mode || s.action.thematicMode,
+                  filteredWilayah: s.action.filtered_wilayah,
+                  filterActive: s.action.filter_active,
+                  filterLabel: s.action.filter_label,
+                },
+              }))
+          : [];
+
         const modelMsg: Message = {
           role: 'model',
           text: data.text,
@@ -722,18 +790,21 @@ export default function AIIntelligencePanel({
           ews_panel: data.ews_panel,
           gkg_panel: data.gkg_panel,
           mapAction: parsedMapAction,
+          suggestedMapActions: parsedSuggestedMapActions,
           timestamp: new Date(),
         };
         setMessages((prev) => [...prev, modelMsg]);
 
+        // Auto-fly hanya ketika user meminta navigasi peta secara eksplisit (parsedMapAction terisi).
+        // Jika tidak diminta, peta tidak melompat otomatis — user dapat mengeklik saran Fly-To di bawah jawaban!
         if (parsedMapAction && onMapAction) {
           onMapAction(parsedMapAction);
-        }
-        if (data.wilayah_highlight?.length > 0 && onWilayahHighlight) {
-          onWilayahHighlight(data.wilayah_highlight);
-        }
-        if (data.matched_pins && onPinsHighlight) {
-          onPinsHighlight(data.matched_pins);
+          if (data.wilayah_highlight?.length > 0 && onWilayahHighlight) {
+            onWilayahHighlight(data.wilayah_highlight);
+          }
+          if (data.matched_pins && onPinsHighlight) {
+            onPinsHighlight(data.matched_pins);
+          }
         }
       } else {
         setMessages((prev) => [
@@ -1080,8 +1151,43 @@ export default function AIIntelligencePanel({
                       />
                     )}
 
-                    {/* Interactive Wilayah Highlight Chips */}
-                    {msg.wilayah && msg.wilayah.length > 0 && (
+                    {/* Saran Navigasi Peta GIS (Klik untuk Fly-To ke Lokasi Relevan) */}
+                    {msg.suggestedMapActions && msg.suggestedMapActions.length > 0 && (
+                      <div className="mt-3 p-2.5 rounded-xl bg-gradient-to-r from-emerald-50/90 via-teal-50/60 to-sky-50/70 border border-emerald-200/80 space-y-2">
+                        <div className="flex items-center gap-1.5 text-[10.5px] font-extrabold text-emerald-900">
+                          <Navigation className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                          <span>
+                            {msg.mapAction
+                              ? 'Peta GIS telah diarahkan • Klik untuk pindah/fokus lokasi terkait:'
+                              : 'Ingin melihat lokasinya di peta? Klik untuk arahkan (Fly-To):'}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {msg.suggestedMapActions.map((sug, si) => (
+                            <button
+                              key={`${sug.label}-${si}`}
+                              type="button"
+                              onClick={() => handleTriggerSuggestedAction(sug)}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white hover:bg-emerald-600 text-emerald-900 hover:text-white border border-emerald-300 hover:border-emerald-600 text-[11px] font-extrabold shadow-2xs transition-all cursor-pointer active:scale-95 group"
+                              title={`Arahkan peta ke ${sug.label}`}
+                            >
+                              <MapPin className="w-3.5 h-3.5 text-emerald-600 group-hover:text-white shrink-0" />
+                              <span>{sug.label}</span>
+                              {sug.subtitle && (
+                                <span className="text-[10px] font-semibold text-emerald-700/80 group-hover:text-emerald-100">
+                                  ({sug.subtitle})
+                                </span>
+                              )}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Interactive Wilayah Highlight Chips (fallback jika tidak ada suggestedMapActions) */}
+                    {(!msg.suggestedMapActions || msg.suggestedMapActions.length === 0) &&
+                      msg.wilayah &&
+                      msg.wilayah.length > 0 && (
                       <div className="mt-2.5 pt-2 border-t border-slate-100 flex flex-wrap items-center gap-1.5">
                         <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1 mr-1">
                           <MapPin className="w-3 h-3 text-emerald-600" /> Sorot Wilayah:
