@@ -43,6 +43,20 @@ export default function MobileAppContainer({
   const [isCatalogOpen, setIsCatalogOpen] = useState(false);
   const [isNotificationOpen, setIsNotificationOpen] = useState(false);
 
+  // Preload modul Chat PANCI saat waktu idle di mobile agar saat diklik terbuka instan tanpa lag
+  useEffect(() => {
+    if (typeof window === 'undefined' || window.innerWidth >= 1024) return;
+    const warmUp = () => {
+      import('@/components/AIIntelligenceView');
+    };
+    if ('requestIdleCallback' in window) {
+      const id = (window as unknown as { requestIdleCallback: (cb: () => void, opts?: { timeout: number }) => number }).requestIdleCallback(warmUp, { timeout: 1500 });
+      return () => (window as unknown as { cancelIdleCallback: (id: number) => void }).cancelIdleCallback(id);
+    }
+    const timer = setTimeout(warmUp, 900);
+    return () => clearTimeout(timer);
+  }, []);
+
   // Menyimpan posisi scroll terakhir pada halaman Beranda
   const berandaScrollRef = useRef<number>(0);
 

@@ -401,10 +401,10 @@ export default function HargaPanel({
         <table className="w-full text-left border-collapse">
           <thead>
             <tr className="border-b border-[#0B7A53]/10 text-[8px] sm:text-[9px] font-black uppercase text-[#0B7A53]/70 tracking-wider sticky top-0 bg-[#E6FDF4] z-10">
-              <th className="pb-1.5 font-bold w-[32%]">Komoditas</th>
-              <th className="pb-1.5 font-bold text-center w-[23%]">Harga Rata-Rata</th>
+              <th className="pb-1.5 font-bold w-[30%]">Komoditas</th>
+              <th className="pb-1.5 font-bold text-center w-[21%]">Harga Rata-Rata</th>
               <th className="pb-1.5 font-bold text-center w-[18%]">Perubahan (YoY)</th>
-              <th className="pb-1.5 font-bold text-center w-[14%]">Status</th>
+              <th className="pb-1.5 font-bold text-center w-[18%]">Status</th>
               <th className="pb-1.5 font-bold text-right w-[13%] pr-1">CV (%)</th>
             </tr>
           </thead>
@@ -421,18 +421,18 @@ export default function HargaPanel({
                   <td className="py-1 text-right font-extrabold text-slate-800 text-[10px] sm:text-xs whitespace-nowrap">
                     Rp {Math.round(c.curr).toLocaleString('id-ID')}
                   </td>
-                  <td className="py-1 text-right">
-                    <span className={`text-[9px] sm:text-[10px] font-bold ${stats.isZero ? 'text-slate-500' : stats.isUp ? 'text-rose-600' : 'text-emerald-600'}`}>
+                  <td className="py-1 text-right whitespace-nowrap">
+                    <span className={`text-[9px] sm:text-[10px] lg:text-xs font-extrabold ${stats.isZero ? 'text-slate-500' : stats.isUp ? 'text-rose-600' : 'text-emerald-600'}`}>
                       {stats.changeText}
                     </span>
                   </td>
-                  <td className="py-1 text-center">
-                    <span className={`text-[7px] sm:text-[8px] font-black px-1 sm:px-1.5 py-0.2 sm:py-0.5 rounded-full uppercase border shadow-sm ${stats.colorClass}`}>
+                  <td className="py-1 text-center whitespace-nowrap">
+                    <span className={`inline-block text-[7px] sm:text-[8px] lg:text-xs font-extrabold px-1 sm:px-1.5 lg:px-2.5 py-0.2 sm:py-0.5 rounded-full uppercase border shadow-sm leading-tight ${stats.colorClass}`}>
                       {stats.status}
                     </span>
                   </td>
-                  <td className="py-1 text-right pr-1">
-                    <span className={`text-[9px] sm:text-[10px] font-extrabold font-mono ${c.cv > 10 ? 'text-rose-600' : c.cv > 5 ? 'text-amber-600' : 'text-emerald-700'}`}>
+                  <td className="py-1 text-right pr-1 whitespace-nowrap">
+                    <span className={`text-[9px] sm:text-[10px] lg:text-xs font-extrabold font-mono ${c.cv > 10 ? 'text-rose-600' : c.cv > 5 ? 'text-amber-600' : 'text-emerald-700'}`}>
                       {c.cv.toFixed(1)}%
                     </span>
                   </td>

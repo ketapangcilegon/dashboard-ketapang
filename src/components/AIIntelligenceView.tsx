@@ -32,9 +32,13 @@ export default function AIIntelligenceView() {
   const [highlightWilayah, setHighlightWilayah] = useState<string[]>([]);
   const [highlightPins, setHighlightPins] = useState<MatchedPin[]>([]);
   const [mapAction, setMapAction] = useState<MapAction | null>(null);
-  const [activeTab, setActiveTab] = useState<'split' | 'map' | 'chat'>('split');
+  const [activeTab, setActiveTab] = useState<'split' | 'map' | 'chat'>(() =>
+    typeof window !== 'undefined' && window.innerWidth >= 768 ? 'split' : 'chat'
+  );
   const [pendingPrompt, setPendingPrompt] = useState<string | null>(null);
-  const [isDesktop, setIsDesktop] = useState(true);
+  const [isDesktop, setIsDesktop] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 768 : false
+  );
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -42,15 +46,16 @@ export default function AIIntelligenceView() {
       const checkScreen = () => {
         const desktop = window.innerWidth >= 768;
         setIsDesktop(desktop);
-        if (!desktop && activeTab === 'split') {
-          setActiveTab('chat');
-        }
+        setActiveTab((prev) => {
+          if (!desktop && prev === 'split') return 'chat';
+          return prev;
+        });
       };
       checkScreen();
       window.addEventListener('resize', checkScreen);
       return () => window.removeEventListener('resize', checkScreen);
     }
-  }, [activeTab]);
+  }, []);
 
   const handleWilayahHighlight = useCallback((wilayah: string[]) => {
     setHighlightWilayah(wilayah);
@@ -87,7 +92,8 @@ export default function AIIntelligenceView() {
             <div>
               <div className="flex items-center gap-2 flex-wrap">
                 <h2 className="font-extrabold text-slate-800 text-sm sm:text-base tracking-wide leading-snug">
-                  Chat DKPP - Food Security Intelligence
+                  <span className="md:hidden">Chat PANCI - Food Security Intelligence</span>
+                  <span className="hidden md:inline">Chat DKPP - Food Security Intelligence</span>
                 </h2>
               </div>
             </div>

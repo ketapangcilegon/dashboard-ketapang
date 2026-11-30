@@ -1,7 +1,7 @@
 "use client";
 
 import React from 'react';
-import { Home, Info, Camera, BarChart3, User } from 'lucide-react';
+import { Home, Info, Camera, BarChart3 } from 'lucide-react';
 
 interface MobileBottomNavProps {
   currentView: string;
@@ -12,13 +12,16 @@ interface MobileBottomNavProps {
 export default function MobileBottomNav({
   currentView,
   onSelectView,
-  onOpenCatalog,
 }: MobileBottomNavProps) {
   const isHome = currentView === 'beranda';
   const isAbout = currentView === 'tentang';
   const isCamera = currentView === 'kamera_cerdas';
-  const isAI = currentView === 'insight' || currentView === 'ai_insight';
-  const isProfile = currentView === 'profil_menu';
+  const isAI = currentView === 'insight';
+  const isChatPanci = currentView === 'ai_intelligence' || currentView === 'ai_insight';
+
+  const preloadChatPanci = () => {
+    import('@/components/AIIntelligenceView');
+  };
 
   return (
     <nav 
@@ -83,18 +86,25 @@ export default function MobileBottomNav({
           {isAI && <span className="w-1 h-1 bg-emerald-600 rounded-full mt-0.5" />}
         </button>
 
-        {/* 5. Profil & Menu */}
+        {/* 5. Chat PANCI (Pengganti ikon Admin di pojok kanan bawah) */}
         <button
-          onClick={() => onSelectView('profil_menu')}
-          className={`flex flex-col items-center justify-center py-1 rounded-xl transition-all cursor-pointer ${
-            isProfile ? 'text-emerald-700 font-extrabold' : 'text-slate-400 hover:text-slate-600 font-semibold'
+          type="button"
+          onTouchStart={preloadChatPanci}
+          onMouseEnter={preloadChatPanci}
+          onClick={() => onSelectView('ai_intelligence')}
+          className={`flex flex-col items-center justify-center py-1 rounded-xl transition-all cursor-pointer active:scale-95 ${
+            isChatPanci ? 'text-emerald-700 font-extrabold' : 'text-slate-600 hover:text-emerald-700 font-bold'
           }`}
         >
-          <div className={`p-1 rounded-full transition-all ${isProfile ? 'bg-emerald-50 text-emerald-600 scale-110 shadow-xs' : ''}`}>
-            <User className="w-5 h-5" strokeWidth={isProfile ? 2.5 : 2} />
+          <div className={`relative px-1.5 py-0.5 rounded-full transition-all flex items-center justify-center ${isChatPanci ? 'bg-emerald-50 ring-1 ring-emerald-300 scale-105 shadow-xs' : ''}`}>
+            <img
+              src="/chat%20panci/logo%20panci%20transparant.png"
+              alt="Chat PANCI"
+              className="h-6 w-auto max-w-[38px] object-contain select-none pointer-events-none"
+            />
           </div>
-          <span className="text-[10px] mt-0.5 tracking-tight leading-none">Admin</span>
-          {isProfile && <span className="w-1 h-1 bg-emerald-600 rounded-full mt-0.5" />}
+          <span className="text-[10px] mt-0.5 tracking-tight leading-none whitespace-nowrap">Chat PANCI</span>
+          {isChatPanci && <span className="w-1 h-1 bg-emerald-600 rounded-full mt-0.5" />}
         </button>
 
       </div>

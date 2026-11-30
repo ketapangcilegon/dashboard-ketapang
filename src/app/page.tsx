@@ -60,13 +60,13 @@ const VisitCounter = dynamic(() => import('@/components/VisitCounter'), { ssr: f
 const AIIntelligenceView = dynamic(() => import('@/components/AIIntelligenceView'), { 
   ssr: false,
   loading: () => (
-    <div className="w-full h-[calc(100vh-140px)] min-h-[500px] bg-white rounded-2xl border border-slate-200 p-8 flex flex-col items-center justify-center gap-4 animate-pulse shadow-sm">
-      <div className="w-12 h-12 rounded-2xl bg-emerald-100 flex items-center justify-center text-emerald-600">
-        <div className="w-6 h-6 rounded-full border-2 border-emerald-600 border-t-transparent animate-spin" />
+    <div className="w-full min-h-[420px] bg-white rounded-2xl border border-slate-200 p-6 flex flex-col items-center justify-center gap-3 shadow-xs">
+      <div className="w-10 h-10 rounded-2xl bg-emerald-50 flex items-center justify-center text-emerald-600">
+        <div className="w-5 h-5 rounded-full border-2 border-emerald-600 border-t-transparent animate-spin" />
       </div>
-      <div className="text-center space-y-1">
-        <h3 className="text-sm font-black text-slate-800 uppercase tracking-wide">Menyiapkan Food Security Intelligence & Peta Spasial</h3>
-        <p className="text-xs text-slate-400 font-medium">Mengunduh modul kecerdasan buatan dan telemetri agroklimat...</p>
+      <div className="text-center space-y-0.5">
+        <h3 className="text-xs sm:text-sm font-black text-slate-800 tracking-wide">Menyiapkan Chat PANCI</h3>
+        <p className="text-[11px] text-slate-400 font-medium">Memuat asisten cerdas ketahanan pangan...</p>
       </div>
     </div>
   )
@@ -462,6 +462,9 @@ export default function DashboardPage() {
   };
 
   const [activeMobileIndex, setActiveMobileIndex] = useState<number>(0);
+  const [isDesktopViewport, setIsDesktopViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : false
+  );
 
   const handleMobileScroll = (e: React.UIEvent<HTMLDivElement>) => {
     const container = e.currentTarget;
@@ -491,6 +494,7 @@ export default function DashboardPage() {
   useEffect(() => {
     const handleResize = () => {
       const w = window.innerWidth;
+      setIsDesktopViewport(w >= 1024);
       if (w >= 1440) setVisibleCount(4);      // 2xl
       else if (w >= 1024) setVisibleCount(3); // lg / xl (kolom kiri grid 8/12)
       else if (w >= 768) setVisibleCount(3);  // md
@@ -1623,7 +1627,7 @@ export default function DashboardPage() {
           benchmarkCurrentData={getBenchmarkData()}
           benchmarkList={benchmarkList}
         >
-          {renderMobileSubView()}
+          {!isDesktopViewport && renderMobileSubView()}
         </MobileAppContainer>
       </div>
 
@@ -2068,7 +2072,7 @@ export default function DashboardPage() {
 
                            {/* Interactive GIS Leaflet Map Container */}
                            <div className="w-full flex-1 min-h-[460px] rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-700 shadow-xs relative bg-slate-900">
-                             <AIIntelligenceMap activeTab="map" />
+                             {isDesktopViewport && <AIIntelligenceMap activeTab="map" />}
                            </div>
                          </div>
                        </div>
@@ -2733,7 +2737,7 @@ export default function DashboardPage() {
                 <TentangAplikasi onBack={() => setCurrentView('beranda')} />
               )}
 
-              {currentView === 'ai_intelligence' && (
+              {isDesktopViewport && currentView === 'ai_intelligence' && (
                 <div className="w-full">
                   <ErrorBoundary fallbackTitle="Kendala Memuat Food Security Intelligence">
                     <AIIntelligenceView />
@@ -2741,7 +2745,7 @@ export default function DashboardPage() {
                 </div>
               )}
 
-              {(currentView === 'kamera_cerdas' || currentView === 'agregasi_kamera' || currentView === 'rantai_pasok' || currentView === 'peta_pasokan') && (
+              {isDesktopViewport && (currentView === 'kamera_cerdas' || currentView === 'agregasi_kamera' || currentView === 'rantai_pasok' || currentView === 'peta_pasokan') && (
                 <div className="w-full h-[calc(100vh-80px)] min-h-[520px] rounded-2xl overflow-hidden shadow-2xl border border-slate-800">
                   <KameraCerdasView 
                     initialTab={currentView === 'peta_pasokan' ? 'arus' : currentView === 'kamera_cerdas' ? 'camera' : 'analytics'} 

@@ -316,23 +316,23 @@ export default function KameraAgregasiDashboard({
       </div>
 
       {/* Daftar Toko & Input Cepat Frekuensi × Jumlah Pasokan Beras per Tahun */}
-      <div className="bg-white/90 border border-emerald-100 rounded-2xl p-4 sm:p-5 space-y-3 shadow-sm">
+      <div className="bg-white/90 border border-emerald-100 rounded-2xl p-4 sm:p-5 lg:p-6 space-y-3.5 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
-              <Calculator className="w-4 h-4 text-emerald-700" />
+            <h3 className="text-sm lg:text-base font-extrabold text-slate-900 flex items-center gap-2">
+              <Calculator className="w-4 h-4 lg:w-5 lg:h-5 text-emerald-700" />
               <span>Daftar Toko &amp; Estimasi Pasokan Beras per Tahun</span>
             </h3>
-            <p className="text-[11px] text-slate-500 mt-0.5">
+            <p className="text-[11px] lg:text-xs text-slate-500 mt-0.5 font-medium">
               Isi frekuensi &amp; jumlah kiriman langsung pada baris toko untuk memperbarui estimasi tahunan. Jika belum diisi, sistem memakai stok AI × koefisien perputaran awal.
             </p>
           </div>
-          <div className="flex items-center gap-2 text-[10px] font-bold">
-            <span className="px-2 py-1 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200">
+          <div className="flex items-center gap-2 text-[10px] lg:text-xs font-extrabold">
+            <span className="px-2.5 py-1 lg:px-3 lg:py-1.5 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200">
               Total Luar Cilegon: {ringkasanTahunan.totalKotaTon.toLocaleString('id-ID', { maximumFractionDigits: 1 })} T/Thn
             </span>
             {ringkasanTahunan.lokalTon > 0 && (
-              <span className="px-2 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200" title="Tidak dijumlahkan ke total kota agar tidak hitung ganda">
+              <span className="px-2.5 py-1 lg:px-3 lg:py-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200" title="Tidak dijumlahkan ke total kota agar tidak hitung ganda">
                 Sirkulasi Lokal: {ringkasanTahunan.lokalTon.toLocaleString('id-ID', { maximumFractionDigits: 1 })} T/Thn
               </span>
             )}
