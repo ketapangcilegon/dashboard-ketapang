@@ -8,6 +8,8 @@ import { DKPP_MASTER_PROMPT } from '@/lib/masterPrompt';
 import { reconstructContextualQuery } from '@/lib/conversationalContextEngine';
 import { isRenstraQuery, fetchRenstraData, buildRenstraContext } from '@/lib/renstra';
 import { getAllKwtPins, buildKwtPromptContext } from '@/lib/kwt/data';
+import { getFSVACategory } from '@/lib/ikpg';
+import { getKecamatanByKelurahan, normalizeKelurahanName, ALL_KEL } from '@/lib/wilayah';
 import {
   getLiveSagonPanelData,
   getLiveForecastTableData,
@@ -74,15 +76,57 @@ function getCached<T>(key: string, ttlMs: number, fetcher: () => Promise<T>): Pr
     return data;
   });
 }
+const TTL_1M = 60_000;
 const TTL_5M = 5 * 60_000;
 const TTL_10M = 10 * 60_000;
 
+const MONTH_NAMES_ID = [
+  '',
+  'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+  'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
+];
+
+function normKecKey(kec: string | null | undefined): string {
+  const k = (kec || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (k === 'grogol' || k === 'gerogol') return 'gerogol';
+  if (k === 'pulomerak') return 'pulomerak';
+  return k;
+}
+
+interface LiveCoreDbSnapshot {
+  narrative: string;
+  latestFsvaYear: number;
+  prevFsvaYear: number | null;
+  fsvaTopPriorityNumber: number;
+  fsvaTopPriorityLabel: string;
+  fsvaTopPriorityKelurahan: Array<{ kelurahan: string; kecamatan: string; ikp: number; prioritas: number; label: string }>;
+  fsvaLowest10: Array<{ kelurahan: string; kecamatan: string; ikp: number; prioritas: number; label: string }>;
+  latestSkpgLabel: string;
+  skpgWatchKelurahan: Array<{
+    kelurahan: string;
+    kecamatan: string;
+    underweightPct: number;
+    statusGizi: string;
+    skorKomposit: number | null;
+    statusKomposit: string;
+  }>;
+  bordaTop10: Array<{
+    rank: number;
+    kelurahan: string;
+    kecamatan: string;
+    sum: number;
+    desil: number;
+    ikp: number;
+    ytdUnderweightPct: number;
+  }>;
+}
+
 // ─── Gemini Multi-Model Chain ───────────────────────────────────────────────
 const GEMINI_MODELS = [
-  'gemini-2.5-flash',
-  'gemini-2.5-flash-lite',
   'gemini-3-flash-preview',
   'gemini-flash-latest',
+  'gemini-2.5-flash-lite',
+  'gemini-2.5-flash',
   'gemini-2.0-flash',
 ];
 
@@ -97,7 +141,7 @@ async function callGeminiWithFallback(
   let lastErrorMessage = '';
 
   const models = hasImage
-    ? ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-3-flash-preview', 'gemini-flash-latest']
+    ? ['gemini-3-flash-preview', 'gemini-flash-latest', 'gemini-2.5-flash-lite', 'gemini-2.5-flash']
     : GEMINI_MODELS;
 
   for (const model of models) {
@@ -186,6 +230,7 @@ function isAnalyticalOrStrategicQuery(normMsg: string): boolean {
 function cleanResponseText(text: string): string {
   if (!text) return '';
   return text
+    .replace(/^Perlu diperhatikan bahwa pertanyaan Anda masuk dalam [^\n]*\n+/i, '')
     .replace(/\$\\rightarrow\$/g, '→')
     .replace(/\$\\to\$/g, '→')
     .replace(/\$\\times\$/g, '×')
@@ -248,16 +293,49 @@ async function getSpContextData(): Promise<Record<string, unknown>> {
   }
 }
 
-// ─── Live Core Database Context (Cached 5m — FSVA 2026 Live, SKPG, IKP, PoU, SAGON) ───
-async function getLiveCoreDatabaseContext(): Promise<string> {
+// ─── Live Core Database Snapshot (Auto-Refresh 60s — FSVA Multi-Tahun, SKPG Bapanas Kec & Kel, Borda, IKP, PoU, SAGON) ───
+async function getLiveCoreDatabaseSnapshot(): Promise<LiveCoreDbSnapshot> {
   const lines: string[] = [];
+  let latestFsvaYear = 2026;
+  let prevFsvaYear: number | null = null;
+  let fsvaTopPriorityNumber = 3;
+  let fsvaTopPriorityLabel = 'Agak Rentan';
+  let fsvaTopPriorityKelurahan: LiveCoreDbSnapshot['fsvaTopPriorityKelurahan'] = [];
+  let fsvaLowest10: LiveCoreDbSnapshot['fsvaLowest10'] = [];
+  let latestSkpgLabel = 'Terbaru';
+  const skpgWatchKelurahan: LiveCoreDbSnapshot['skpgWatchKelurahan'] = [];
+  let bordaTop10: LiveCoreDbSnapshot['bordaTop10'] = [];
+
   try {
-    const [ikpRes, pouRes, fsvaRes, skpgRes, sagonRes] = await Promise.allSettled([
+    const [ikpRes, pouRes, fsvaRes, skpgKelRes, skpgKecOldRes, hargaSkpgRes, sagonRes] = await Promise.allSettled([
       supabase.from('ikp_data').select('*').order('tahun', { ascending: true }),
       supabase.from('pou_data').select('*').order('tahun', { ascending: true }),
-      supabase.from('fsva_matang').select('kelurahan,kecamatan,periode,prioritas,indeks_komposit,ncpr,kemiskinan,tanpa_air_bersih,stunting').order('periode', { ascending: false }).limit(86),
-      supabase.from('gizi_balita_skpg_kelurahan').select('kelurahan,kecamatan,tahun,bulan,balita_ditimbang,gizi_normal,gizi_kurang,gizi_buruk,status_skpg').order('tahun', { ascending: false }).order('bulan', { ascending: false }).limit(43),
-      supabase.from('harga_sagon_harian').select('tanggal,beras,bawang_merah,bawang_putih,cabe_merah,cabe_merah_keriting,cabe_rawit_merah,daging_sapi,daging_ayam,telur,gula_pasir,minyak_goreng_kemasan,tepung_terigu').order('tanggal', { ascending: false }).limit(1),
+      supabase.from('fsva_matang').select('*').order('periode', { ascending: false }).limit(200),
+      supabase
+        .from('gizi_balita_skpg_kelurahan')
+        .select('*')
+        .gt('total_balita', 0)
+        .order('tahun', { ascending: false })
+        .order('bulan', { ascending: false })
+        .limit(550),
+      supabase
+        .from('gizi_balita_skpg')
+        .select('*')
+        .gt('total_balita', 0)
+        .order('tahun', { ascending: false })
+        .order('bulan', { ascending: false })
+        .limit(24),
+      supabase
+        .from('harga_komoditas_skpg')
+        .select('*')
+        .order('tahun', { ascending: false })
+        .order('bulan', { ascending: false })
+        .limit(220),
+      supabase
+        .from('harga_sagon_harian')
+        .select('tanggal,beras,bawang_merah,bawang_putih,cabe_merah,cabe_merah_keriting,cabe_rawit_merah,daging_sapi,daging_ayam,telur,gula_pasir,minyak_goreng_kemasan,tepung_terigu')
+        .order('tanggal', { ascending: false })
+        .limit(1),
     ]);
 
     lines.push('=== A. INDIKATOR MAKRO KETAHANAN PANGAN & BENCHMARK RPJMD KOTA CILEGON ===');
@@ -268,70 +346,392 @@ async function getLiveCoreDatabaseContext(): Promise<string> {
     lines.push('• Stabilitas Harga Beras (Koefisien Variasi / CV): 0,74% - 3,65% (Ambang Aman Nasional: CV < 10%) -> SANGAT STABIL');
     lines.push('• Penanganan Daerah Rawan Pangan: 100% | Pengawasan Keamanan Pangan Segar: 85,9% - 100% (78 sampel diuji, 67 memenuhi syarat bebas cemaran)');
 
-    // IKP & PoU Live
-    lines.push('\n=== B. INDEKS KETAHANAN PANGAN (IKP) & POU (LIVE DATABASE) ===');
+    // B. IKP & PoU Live
+    lines.push('\n=== B. INDEKS KETAHANAN PANGAN (IKP) & POU (LIVE DATABASE SUPABASE) ===');
     if (ikpRes.status === 'fulfilled' && ikpRes.value.data?.length) {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const ikpStr = ikpRes.value.data.map((r: any) => `${r.tahun}: Cilegon ${r.cilegon ?? r.ikp_cilegon ?? r.skor_cilegon ?? '-'} (Banten ${r.provinsi ?? r.ikp_provinsi ?? r.skor_banten ?? '-'})`).join(' | ');
+      const ikpStr = ikpRes.value.data.map((r: any) => `${r.tahun}: Cilegon ${r.cilegon ?? r.ikp_cilegon ?? r.skor_cilegon ?? '-'} (Banten ${r.provinsi ?? r.ikp_provinsi ?? r.skor_banten ?? '-'}, Nasional ${r.nasional ?? r.ikp_nasional ?? '-'})`).join(' | ');
       lines.push(`• Time-Series IKP: ${ikpStr}`);
     } else {
       lines.push('• Time-Series IKP: 2020: 70,23 | 2021: 71,42 | 2022: 72,63 | 2023: 81,54 (Rekor) | 2024: 80,12 (Sangat Tahan, di atas Banten 79,25)');
     }
     if (pouRes.status === 'fulfilled' && pouRes.value.data?.length) {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const pouStr = pouRes.value.data.map((r: any) => `${r.tahun}: ${r.cilegon ?? r.pou_cilegon ?? r.nilai ?? '-'}%`).join(' | ');
-      lines.push(`• Time-Series PoU (Prevalensi Ketidakcukupan Konsumsi Pangan): ${pouStr} (Jauh lebih baik dari rata-rata Nasional 7,89%)`);
+      const pouStr = pouRes.value.data.map((r: any) => `${r.tahun}: Cilegon ${r.cilegon ?? r.pou_cilegon ?? r.nilai ?? '-'}% (Provinsi ${r.provinsi ?? r.pou_provinsi ?? '-'}%, Nasional ${r.nasional ?? r.pou_nasional ?? '-'}%)`).join(' | ');
+      lines.push(`• Time-Series PoU (Prevalensi Ketidakcukupan Konsumsi Pangan): ${pouStr}`);
     } else {
       lines.push('• Time-Series PoU: 2021: 2,46% | 2022: 2,04% | 2023: 2,19% | 2024: 1,96% | 2025: 2,78% (Nasional: 7,89%)');
     }
 
-    // FSVA Live dari tabel fsva_matang (menyesuaikan otomatis baseline terbaru misal 2026!)
-    lines.push('\n=== C. PETA KERENTANAN & KETAHANAN PANGAN (FSVA LIVE DATABASE 43 KELURAHAN) ===');
-    if (fsvaRes.status === 'fulfilled' && fsvaRes.value.data?.length) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const allRows: any[] = fsvaRes.value.data;
-      const latestPeriode = allRows[0]?.periode;
-      const latestRows = allRows.filter((r) => String(r.periode) === String(latestPeriode));
-      const byPrio: Record<number, string[]> = { 1: [], 2: [], 3: [], 4: [], 5: [], 6: [] };
-      const seenKel = new Set<string>();
+    // C. FSVA Multi-Tahun Otomatis dari tabel fsva_matang (kolom resmi: nama_kelurahan, ikp, periode)
+    lines.push('\n=== C. PETA KERENTANAN & KETAHANAN PANGAN (FSVA LIVE SUPABASE — OTOMATIS TAHUN TERBARU) ===');
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const fsvaAllRows: any[] = fsvaRes.status === 'fulfilled' && Array.isArray(fsvaRes.value.data) ? fsvaRes.value.data : [];
+    const latestFsvaMap = new Map<string, { kelurahan: string; kecamatan: string; ikp: number; prioritas: number; label: string }>();
+
+    if (fsvaAllRows.length > 0) {
+      const periods = Array.from(new Set(fsvaAllRows.map((r) => Number(r.periode)).filter((y) => !isNaN(y) && y > 2000))).sort((a, b) => b - a);
+      latestFsvaYear = periods[0] || 2026;
+      prevFsvaYear = periods.length > 1 ? periods[1] : null;
+
+      const latestRows = fsvaAllRows.filter((r) => Number(r.periode) === latestFsvaYear);
       for (const r of latestRows) {
-        const kel = String(r.kelurahan || '').trim();
-        if (!kel || seenKel.has(kel.toLowerCase())) continue;
-        seenKel.add(kel.toLowerCase());
-        const p = Number(r.prioritas) || 5;
-        const ikpVal = r.indeks_komposit != null ? ` (${Number(r.indeks_komposit).toFixed(2)})` : '';
-        if (byPrio[p]) byPrio[p].push(`${kel}${ikpVal}`);
+        const rawKel = String(r.nama_kelurahan || r.kelurahan || '').trim();
+        if (!rawKel) continue;
+        const kel = normalizeKelurahanName(rawKel);
+        if (latestFsvaMap.has(kel.toLowerCase())) continue;
+        const ikpVal = Number(r.ikp ?? r.indeks_komposit ?? 0);
+        if (isNaN(ikpVal) || ikpVal <= 0) continue;
+        const cat = getFSVACategory(ikpVal);
+        const kec = getKecamatanByKelurahan(kel);
+        latestFsvaMap.set(kel.toLowerCase(), {
+          kelurahan: kel,
+          kecamatan: kec,
+          ikp: ikpVal,
+          prioritas: cat.p,
+          label: cat.label,
+        });
       }
-      lines.push(`• Baseline FSVA Aktif di Database PANCI: Tahun ${latestPeriode} (${seenKel.size} Kelurahan Terpetakan)`);
-      if (byPrio[1].length === 0 && byPrio[2].length === 0) {
-        lines.push('• Tidak ada kelurahan Prioritas 1 maupun Prioritas 2 (Sangat Rentan/Rentan Berat = 0 Kelurahan).');
+
+      const sortedFsvaAsc = Array.from(latestFsvaMap.values()).sort((a, b) => a.ikp - b.ikp);
+      fsvaLowest10 = sortedFsvaAsc.slice(0, 10);
+
+      const byPrio: Record<number, typeof sortedFsvaAsc> = { 1: [], 2: [], 3: [], 4: [], 5: [], 6: [] };
+      for (const item of sortedFsvaAsc) {
+        if (byPrio[item.prioritas]) byPrio[item.prioritas].push(item);
       }
+
+      // Cari kelompok prioritas paling rentan yang memiliki minimal 1 kelurahan
       for (const p of [1, 2, 3, 4, 5, 6]) {
         if (byPrio[p].length > 0) {
-          const label =
-            p === 1 ? 'Sangat Rentan' :
-            p === 2 ? 'Rentan' :
-            p === 3 ? 'Agak Rentan / Prioritas Intervensi Fokus' :
-            p === 4 ? 'Agak Tahan / Pengawasan' :
-            p === 5 ? 'Tahan' : 'Sangat Tahan';
-          lines.push(`  - Prioritas ${p} (${label} — ${byPrio[p].length} Kelurahan): ${byPrio[p].join(', ')}`);
+          fsvaTopPriorityNumber = p;
+          fsvaTopPriorityLabel = byPrio[p][0].label;
+          fsvaTopPriorityKelurahan = byPrio[p];
+          break;
         }
       }
-    } else {
-      lines.push('• Klasifikasi FSVA 43 Kelurahan: Mayoritas berada pada Prioritas 5 (Tahan) & Prioritas 6 (Sangat Tahan), tanpa kelurahan Prioritas 1-2.');
+
+      lines.push(`• Tahun Data FSVA Terbaru Aktif di Supabase: TAHUN ${latestFsvaYear} (${sortedFsvaAsc.length} Kelurahan; Tersedia juga arsip tahun: ${periods.slice(1).join(', ') || '-'}); Cut-Off Resmi Bapanas Juknis No.301.2/2025: P1 < 46,37 (Sangat Rentan) | P2 46,37–53,94 (Rentan) | P3 53,95–61,82 (Agak Rentan) | P4 61,83–69,70 (Agak Tahan) | P5 69,71–77,28 (Tahan) | P6 ≥ 77,29 (Sangat Tahan).`);
+      lines.push(`• ⚠️ LOKUS PALING RENTAN PANGAN / LOKASI PRIORITAS UTAMA INTERVENSI FSVA TAHUN ${latestFsvaYear}:`);
+      lines.push(`  Walaupun Prioritas 1 = ${byPrio[1].length} kelurahan dan Prioritas 2 = ${byPrio[2].length} kelurahan, di Kota Cilegon pada FSVA Tahun ${latestFsvaYear} TERDAPAT ${fsvaTopPriorityKelurahan.length} KELURAHAN pada kategori PRIORITAS ${fsvaTopPriorityNumber} (${fsvaTopPriorityLabel.toUpperCase()}) yang menjadi LOKASI PALING RENTAN PANGAN sekaligus LOKUS PRIORITAS UTAMA INTERVENSI:`);
+      fsvaTopPriorityKelurahan.forEach((it, idx) => {
+        lines.push(`    ${idx + 1}. Kel. ${it.kelurahan} (Kec. ${it.kecamatan}) — Skor IKP: ${it.ikp.toFixed(2).replace('.', ',')} [Prioritas ${it.prioritas} - ${it.label}]`);
+      });
+
+      lines.push(`• Distribusi Lengkap 43 Kelurahan pada FSVA Tahun ${latestFsvaYear} (diurutkan dari skor terendah/paling rentan ke tertinggi):`);
+      for (const p of [1, 2, 3, 4, 5, 6]) {
+        const pLabel =
+          p === 1 ? 'Sangat Rentan' :
+          p === 2 ? 'Rentan' :
+          p === 3 ? 'Agak Rentan / Prioritas Utama Intervensi' :
+          p === 4 ? 'Agak Tahan / Prioritas Pengawasan' :
+          p === 5 ? 'Tahan' : 'Sangat Tahan';
+        if (byPrio[p].length > 0) {
+          const listStr = byPrio[p]
+            .map((x) => `${x.kelurahan} [Kec. ${x.kecamatan}: ${x.ikp.toFixed(2).replace('.', ',')}]`)
+            .join(', ');
+          lines.push(`  - Prioritas ${p} (${pLabel} — ${byPrio[p].length} Kelurahan): ${listStr}`);
+        } else {
+          lines.push(`  - Prioritas ${p} (${pLabel}): 0 Kelurahan`);
+        }
+      }
+
+      // Perbandingan ringkas dengan tahun sebelumnya (misal 2025) agar AI tahu persis bedanya FSVA lama vs baru!
+      if (prevFsvaYear) {
+        const prevRows = fsvaAllRows
+          .filter((r) => Number(r.periode) === prevFsvaYear)
+          .map((r) => {
+            const kel = normalizeKelurahanName(String(r.nama_kelurahan || r.kelurahan || '').trim());
+            const ikpVal = Number(r.ikp ?? 0);
+            const cat = getFSVACategory(ikpVal);
+            return { kel, ikp: ikpVal, p: cat.p };
+          })
+          .filter((x) => x.kel && x.ikp > 0)
+          .sort((a, b) => a.ikp - b.ikp);
+        if (prevRows.length > 0) {
+          const prevP3 = prevRows.filter((x) => x.p <= 3).length;
+          const prevP4 = prevRows.filter((x) => x.p === 4).length;
+          const prevP5 = prevRows.filter((x) => x.p === 5).length;
+          const prevP6 = prevRows.filter((x) => x.p === 6).length;
+          const lowestPrev = prevRows.slice(0, 4).map((x) => `${x.kel} (${x.ikp.toFixed(2).replace('.', ',')}, P${x.p})`).join(', ');
+          lines.push(`• Perbandingan Historis FSVA Tahun ${prevFsvaYear} (Data Lama): P1–P3 = ${prevP3} kelurahan, P4 = ${prevP4} kelurahan, P5 = ${prevP5} kelurahan, P6 = ${prevP6} kelurahan (skor terendah ${prevFsvaYear}: ${lowestPrev}). Gunakan selalu data terbaru Tahun ${latestFsvaYear} kecuali pengguna secara eksplisit menanyakan tahun ${prevFsvaYear}!`);
+        }
+      }
     }
 
-    // SKPG Live
-    lines.push('\n=== D. SISTEM KEWASPADAAN PANGAN DAN GIZI (SKPG) & SURVEILANS BALITA ===');
-    lines.push('• Metodologi SKPG Tri-Aspek: (1) Ketersediaan Pangan, (2) Akses/Stabilitas Harga Pangan, (3) Pemanfaatan Pangan & Gizi Balita Posyandu.');
-    lines.push('• Rekapitulasi Surveilans Antropometri Posyandu Kota Cilegon: Total 27.286 Balita ditimbang | Gizi Normal: 25.044 (91,78%) | Gizi Lebih: 1.064 (3,90%) | Gizi Kurang: 946 (3,47%) | Gizi Sangat Kurang: 232 (0,85%). Prevalensi gizi kurang 3,47% jauh di bawah batas waspada 10% -> STATUS KOTA: AMAN (HIJAU).');
-    if (skpgRes.status === 'fulfilled' && skpgRes.value.data?.length) {
-      const sample = skpgRes.value.data[0];
-      lines.push(`• Periode Data SKPG Kelurahan Terbaru di Database: Bulan ${sample.bulan}/${sample.tahun}.`);
+    // D. SKPG Live (Kecamatan & 43 Kelurahan — Rumus Resmi Form Bapanas Sheet IA, Sheet IP, dan Komposit IA + IP)
+    lines.push('\n=== D. SISTEM KEWASPADAAN PANGAN DAN GIZI (SKPG LIVE SUPABASE — KECAMATAN & 43 KELURAHAN) ===');
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const skpgKelAll: any[] = skpgKelRes.status === 'fulfilled' && Array.isArray(skpgKelRes.value.data) ? skpgKelRes.value.data : [];
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const hargaSkpgAll: any[] = hargaSkpgRes.status === 'fulfilled' && Array.isArray(hargaSkpgRes.value.data) ? hargaSkpgRes.value.data : [];
+
+    if (skpgKelAll.length > 0) {
+      const skpgYear = Number(skpgKelAll[0].tahun);
+      const skpgMonth = Number(skpgKelAll[0].bulan);
+      const monthName = MONTH_NAMES_ID[skpgMonth] || `Bulan ${skpgMonth}`;
+      latestSkpgLabel = `${monthName} ${skpgYear}`;
+
+      const latestKelRows = skpgKelAll.filter((r) => Number(r.tahun) === skpgYear && Number(r.bulan) === skpgMonth);
+
+      // Cari harga komoditas SKPG untuk periode (skpgYear, skpgMonth) atau bulan terdekat yang tersedia di harga_komoditas_skpg
+      let priceYear = skpgYear;
+      let priceMonth = skpgMonth;
+      let curPriceRows = hargaSkpgAll.filter((r) => Number(r.tahun) === priceYear && Number(r.bulan) === priceMonth && Number(r.beras) > 0);
+      if (curPriceRows.length === 0 && hargaSkpgAll.length > 0) {
+        const validFirst = hargaSkpgAll.find((r) => Number(r.beras) > 0);
+        if (validFirst) {
+          priceYear = Number(validFirst.tahun);
+          priceMonth = Number(validFirst.bulan);
+          curPriceRows = hargaSkpgAll.filter((r) => Number(r.tahun) === priceYear && Number(r.bulan) === priceMonth && Number(r.beras) > 0);
+        }
+      }
+      const prevPriceRows = hargaSkpgAll.filter((r) => Number(r.tahun) === priceYear - 1 && Number(r.bulan) === priceMonth && Number(r.beras) > 0);
+
+      const kecAksesMap: Record<string, { ia: number; statusIa: string; totalBobot: number; berasCur: number; minyakCur: number; telurCur: number; rBeras: number; rMinyak: number; rTelur: number; available: boolean }> = {};
+      const kecNamesCanonical = ['Cibeber', 'Cilegon', 'Citangkil', 'Ciwandan', 'Gerogol', 'Jombang', 'Pulomerak', 'Purwakarta'];
+
+      for (const kec of kecNamesCanonical) {
+        const kKey = normKecKey(kec);
+        const curRow = curPriceRows.find((r) => normKecKey(r.kecamatan) === kKey);
+        const prevRow = prevPriceRows.find((r) => normKecKey(r.kecamatan) === kKey);
+        if (curRow && prevRow && Number(curRow.beras) > 0 && Number(prevRow.beras) > 0) {
+          const rB = ((Number(curRow.beras) - Number(prevRow.beras)) / Number(prevRow.beras)) * 100;
+          const rM = ((Number(curRow.minyak) - Number(prevRow.minyak)) / Number(prevRow.minyak)) * 100;
+          const rT = ((Number(curRow.telur) - Number(prevRow.telur)) / Number(prevRow.telur)) * 100;
+          const bB = rB > 10 ? 1 : rB < 5 ? 3 : 2;
+          const bM = rM > 15 ? 1 : rM < 5 ? 3 : 2;
+          const bT = rT > 15 ? 1 : rT < 5 ? 3 : 2;
+          const totB = bB + bM + bT;
+          const ia = totB > 7 ? 3 : totB <= 5 ? 1 : 2;
+          const statusIa = ia === 3 ? 'AMAN' : ia === 2 ? 'WASPADA' : 'RENTAN';
+          kecAksesMap[kKey] = {
+            ia,
+            statusIa,
+            totalBobot: totB,
+            berasCur: Number(curRow.beras),
+            minyakCur: Number(curRow.minyak),
+            telurCur: Number(curRow.telur),
+            rBeras: parseFloat(rB.toFixed(1)),
+            rMinyak: parseFloat(rM.toFixed(1)),
+            rTelur: parseFloat(rT.toFixed(1)),
+            available: true,
+          };
+        } else {
+          kecAksesMap[kKey] = {
+            ia: 3,
+            statusIa: 'N/A',
+            totalBobot: 0,
+            berasCur: 0,
+            minyakCur: 0,
+            telurCur: 0,
+            rBeras: 0,
+            rMinyak: 0,
+            rTelur: 0,
+            available: false,
+          };
+        }
+      }
+
+      // Agregasi Gizi & Komposit per Kecamatan + per Kelurahan
+      const kecNutrAgg: Record<string, { kecLabel: string; sk: number; k: number; n: number; l: number; tot: number }> = {};
+      for (const kec of kecNamesCanonical) {
+        kecNutrAgg[normKecKey(kec)] = { kecLabel: kec, sk: 0, k: 0, n: 0, l: 0, tot: 0 };
+      }
+
+      interface KelSkpgItem {
+        kelurahan: string;
+        kecamatan: string;
+        sk: number;
+        k: number;
+        n: number;
+        l: number;
+        tot: number;
+        underweightPct: number;
+        ip: number;
+        statusIp: string;
+        ia: number | null;
+        skorKomposit: number | null;
+        statusKomposit: string;
+      }
+      const kelSkpgItems: KelSkpgItem[] = [];
+      const seenSkpgKel = new Set<string>();
+
+      for (const r of latestKelRows) {
+        const kel = normalizeKelurahanName(String(r.kelurahan || '').trim());
+        if (!kel || seenSkpgKel.has(kel.toLowerCase())) continue;
+        seenSkpgKel.add(kel.toLowerCase());
+        const kec = getKecamatanByKelurahan(kel);
+        const kKey = normKecKey(kec);
+
+        const sk = Number(r.bb_sangat_kurang || 0);
+        const k = Number(r.bb_kurang || 0);
+        const n = Number(r.bb_normal || 0);
+        const l = Number(r.bb_lebih || 0);
+        const tot = Number(r.total_balita || sk + k + n + l);
+        const pct = tot > 0 ? ((sk + k) / tot) * 100 : 0;
+        const ip = pct < 10 ? 3 : pct > 15 ? 1 : 2;
+        const statusIp = ip === 3 ? 'AMAN' : ip === 2 ? 'WASPADA' : 'RENTAN';
+
+        const akses = kecAksesMap[kKey];
+        const ia = akses?.available ? akses.ia : null;
+        const skorKomposit = ia !== null ? ia + ip : null;
+        const statusKomposit =
+          skorKomposit === null ? statusIp : skorKomposit === 6 ? 'AMAN' : skorKomposit >= 4 ? 'WASPADA' : 'RENTAN';
+
+        if (kecNutrAgg[kKey]) {
+          kecNutrAgg[kKey].sk += sk;
+          kecNutrAgg[kKey].k += k;
+          kecNutrAgg[kKey].n += n;
+          kecNutrAgg[kKey].l += l;
+          kecNutrAgg[kKey].tot += tot;
+        }
+
+        kelSkpgItems.push({
+          kelurahan: kel,
+          kecamatan: kec,
+          sk,
+          k,
+          n,
+          l,
+          tot,
+          underweightPct: pct,
+          ip,
+          statusIp,
+          ia,
+          skorKomposit,
+          statusKomposit,
+        });
+
+        if (statusIp !== 'AMAN' || statusKomposit !== 'AMAN') {
+          skpgWatchKelurahan.push({
+            kelurahan: kel,
+            kecamatan: kec,
+            underweightPct: parseFloat(pct.toFixed(2)),
+            statusGizi: statusIp,
+            skorKomposit,
+            statusKomposit,
+          });
+        }
+      }
+
+      skpgWatchKelurahan.sort((a, b) => b.underweightPct - a.underweightPct);
+      const sortedKelByGiziDesc = [...kelSkpgItems].sort((a, b) => b.underweightPct - a.underweightPct);
+
+      // Kota Cilegon Totals
+      const kotaSk = Object.values(kecNutrAgg).reduce((s, x) => s + x.sk, 0);
+      const kotaK = Object.values(kecNutrAgg).reduce((s, x) => s + x.k, 0);
+      const kotaN = Object.values(kecNutrAgg).reduce((s, x) => s + x.n, 0);
+      const kotaL = Object.values(kecNutrAgg).reduce((s, x) => s + x.l, 0);
+      const kotaTot = Object.values(kecNutrAgg).reduce((s, x) => s + x.tot, 0);
+      const kotaPct = kotaTot > 0 ? ((kotaSk + kotaK) / kotaTot) * 100 : 0;
+      const kotaIp = kotaPct < 10 ? 3 : kotaPct > 15 ? 1 : 2;
+      const kotaStatusIp = kotaIp === 3 ? 'AMAN' : kotaIp === 2 ? 'WASPADA' : 'RENTAN';
+
+      lines.push(`• Periode SKPG Aktif Terbaru di Database: ${latestSkpgLabel.toUpperCase()} (Sumber: tabel gizi_balita_skpg_kelurahan & harga_komoditas_skpg sesuai Form Resmi Bapanas: Skor Komposit = IA [Indeks Akses Harga YoY] + IP [Indeks Pemanfaatan Gizi Balita]; Skor 6 = AMAN, Skor 4–5 = WASPADA, Skor 2–3 = RENTAN).`);
+      lines.push(`• Rekapitulasi Gizi Balita Kota Cilegon (${latestSkpgLabel}): Total ${kotaTot.toLocaleString('id-ID')} Balita ditimbang | Normal: ${kotaN.toLocaleString('id-ID')} | Gizi Kurang: ${kotaK.toLocaleString('id-ID')} | Gizi Sangat Kurang: ${kotaSk.toLocaleString('id-ID')} | BB Lebih: ${kotaL.toLocaleString('id-ID')} -> Prevalensi Underweight Kota: ${kotaPct.toFixed(2).replace('.', ',')}% (IP = ${kotaIp} / ${kotaStatusIp}).`);
+
+      // Rekap 8 Kecamatan
+      const kecSummaryLines: string[] = [];
+      for (const kec of kecNamesCanonical) {
+        const kKey = normKecKey(kec);
+        const g = kecNutrAgg[kKey];
+        const a = kecAksesMap[kKey];
+        const pct = g.tot > 0 ? ((g.sk + g.k) / g.tot) * 100 : 0;
+        const ip = pct < 10 ? 3 : pct > 15 ? 1 : 2;
+        const stIp = ip === 3 ? 'AMAN' : ip === 2 ? 'WASPADA' : 'RENTAN';
+        const komp = a.available ? a.ia + ip : null;
+        const stKomp = komp === null ? stIp : komp === 6 ? 'AMAN' : komp >= 4 ? 'WASPADA' : 'RENTAN';
+        kecSummaryLines.push(
+          `  - Kec. ${kec}: Komposit ${komp !== null ? `${komp} (${stKomp})` : stKomp} | IA=${a.available ? `${a.ia} (${a.statusIa}; Beras ${a.rBeras}%, Minyak ${a.rMinyak}%, Telur ${a.rTelur}% YoY)` : 'N/A'} | IP=${ip} (${stIp}; Underweight ${pct.toFixed(2).replace('.', ',')}% dari ${g.tot.toLocaleString('id-ID')} balita)`
+        );
+      }
+      lines.push(`• Hasil SKPG Tingkat 8 Kecamatan (${latestSkpgLabel}):\n${kecSummaryLines.join('\n')}`);
+
+      // Kelurahan Waspada / Rentan SKPG
+      if (skpgWatchKelurahan.length > 0) {
+        lines.push(`• ⚠️ KELURAHAN STATUS RENTAN / WASPADA PADA SKPG TERBARU (${latestSkpgLabel} — ${skpgWatchKelurahan.length} dari ${kelSkpgItems.length} Kelurahan):`);
+        skpgWatchKelurahan.forEach((w, idx) => {
+          lines.push(
+            `    ${idx + 1}. Kel. ${w.kelurahan} (Kec. ${w.kecamatan}) — Prevalensi Balita Gizi Kurang+Sangat Kurang: ${w.underweightPct.toFixed(2).replace('.', ',')}% [Status Gizi IP: ${w.statusGizi}] | Skor Komposit SKPG: ${w.skorKomposit ?? '-'} [${w.statusKomposit}]`
+          );
+        });
+      } else {
+        lines.push(`• Seluruh ${kelSkpgItems.length} Kelurahan berada pada status AMAN pada SKPG periode ${latestSkpgLabel}.`);
+      }
+
+      const top10GiziStr = sortedKelByGiziDesc
+        .slice(0, 10)
+        .map((x, idx) => `#${idx + 1} ${x.kelurahan} (${x.kecamatan}: ${x.underweightPct.toFixed(2).replace('.', ',')}%, ${x.sk + x.k}/${x.tot} balita, Gizi ${x.statusIp}, Komposit ${x.skorKomposit ?? '-'} ${x.statusKomposit})`)
+        .join(' | ');
+      lines.push(`• 10 Kelurahan Prevalensi Balita Gizi Kurang Tertinggi (${latestSkpgLabel}): ${top10GiziStr}`);
+
+      // E. Metode Borda Live (Gabungan FSVA Terbaru + Rata-rata Prevalensi SKPG YTD Tahun Berjalan — identik dengan MapUnified.tsx!)
+      if (latestFsvaMap.size > 0) {
+        const ytdRows = skpgKelAll.filter((r) => Number(r.tahun) === skpgYear && Number(r.total_balita) > 0);
+        const ytdAgg: Record<string, { sumPct: number; count: number }> = {};
+        for (const r of ytdRows) {
+          const kel = normalizeKelurahanName(String(r.kelurahan || '').trim());
+          if (!kel) continue;
+          const pct = ((Number(r.bb_sangat_kurang || 0) + Number(r.bb_kurang || 0)) / Number(r.total_balita)) * 100;
+          const key = kel.toLowerCase();
+          if (!ytdAgg[key]) ytdAgg[key] = { sumPct: 0, count: 0 };
+          ytdAgg[key].sumPct += pct;
+          ytdAgg[key].count += 1;
+        }
+
+        const bordaBase = ALL_KEL.map((kel) => {
+          const key = kel.toLowerCase();
+          const fsvaEntry = latestFsvaMap.get(key);
+          const ikpVal = fsvaEntry ? fsvaEntry.ikp : 70;
+          const ytdPct = ytdAgg[key] && ytdAgg[key].count > 0 ? ytdAgg[key].sumPct / ytdAgg[key].count : 0;
+          return {
+            kelurahan: kel,
+            kecamatan: getKecamatanByKelurahan(kel),
+            ikp: ikpVal,
+            ytdUnderweightPct: ytdPct,
+          };
+        });
+
+        const fsvaRankList = [...bordaBase].sort((a, b) => a.ikp - b.ikp);
+        const skpgRankList = [...bordaBase].sort((a, b) => b.ytdUnderweightPct - a.ytdUnderweightPct);
+
+        const bordaScored = bordaBase
+          .map((item) => {
+            const fRank = fsvaRankList.findIndex((x) => x.kelurahan === item.kelurahan) + 1;
+            const sRank = skpgRankList.findIndex((x) => x.kelurahan === item.kelurahan) + 1;
+            return { ...item, sum: fRank + sRank };
+          })
+          .sort((a, b) => a.sum - b.sum);
+
+        bordaTop10 = bordaScored.slice(0, 10).map((item, idx) => {
+          const rank = idx + 1;
+          const desil = Math.min(10, Math.ceil((rank / bordaScored.length) * 10));
+          return {
+            rank,
+            kelurahan: item.kelurahan,
+            kecamatan: item.kecamatan,
+            sum: item.sum,
+            desil,
+            ikp: item.ikp,
+            ytdUnderweightPct: item.ytdUnderweightPct,
+          };
+        });
+
+        lines.push(`\n=== E. PERINGKAT LOKUS PRIORITAS TERPADU — METODE BORDA LIVE (GABUNGAN FSVA ${latestFsvaYear} + SKPG YTD ${skpgYear}) ===`);
+        lines.push('• Metodologi Borda Count: Menggabungkan peringkat kerentanan struktural tahunan FSVA (skor IKP terendah) dengan peringkat rata-rata prevalensi balita gizi kurang SKPG sepanjang tahun berjalan (Semakin kecil Skor Borda / Desil 1, semakin tinggi prioritas intervensi terpadu):');
+        const bordaStr = bordaTop10
+          .map((b) => `#${b.rank} Kel. ${b.kelurahan} (Kec. ${b.kecamatan} | Skor Borda ${b.sum}, Desil ${b.desil} | IKP ${b.ikp.toFixed(2).replace('.', ',')} | Gizi Kurang YTD ${b.ytdUnderweightPct.toFixed(2).replace('.', ',')}%)`)
+          .join('\n  ');
+        lines.push(`  ${bordaStr}`);
+      }
+    } else if (skpgKecOldRes.status === 'fulfilled' && skpgKecOldRes.value.data?.length) {
+      const sample = skpgKecOldRes.value.data[0];
+      lines.push(`• Periode SKPG Kecamatan Terbaru di Database: Bulan ${sample.bulan}/${sample.tahun}.`);
     }
 
-    // SAGON Live
-    lines.push('\n=== E. HARGA PANGAN HARIAN REAL-TIME SAGON (3 PASAR: KRANGGOT, BLOK F, MERAK) ===');
+    // F. SAGON Live
+    lines.push('\n=== F. HARGA PANGAN HARIAN REAL-TIME SAGON (3 PASAR: KRANGGOT, BLOK F, MERAK) ===');
     if (sagonRes.status === 'fulfilled' && sagonRes.value.data?.length) {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const s: any = sagonRes.value.data[0];
@@ -345,7 +745,19 @@ async function getLiveCoreDatabaseContext(): Promise<string> {
   } catch (err) {
     console.warn('[PANCI Core Context] Error:', err);
   }
-  return lines.join('\n');
+
+  return {
+    narrative: lines.join('\n'),
+    latestFsvaYear,
+    prevFsvaYear,
+    fsvaTopPriorityNumber,
+    fsvaTopPriorityLabel,
+    fsvaTopPriorityKelurahan,
+    fsvaLowest10,
+    latestSkpgLabel,
+    skpgWatchKelurahan,
+    bordaTop10,
+  };
 }
 
 // ─── Live Perikanan Context (11 Tabel Resmi + Aturan Nelayan Andon Pangkalan Terate dari dkpp-info) ───
@@ -506,9 +918,66 @@ function buildAgricultureAndNeracaContext(ctx: Record<string, unknown>, includeD
   return lines.join('\n');
 }
 
-// ─── Rule-Based Analytical Fallback (Adopsi penuh dkpp-info saat API Gemini gangguan) ───
-function generateDomainFallbackResponse(userQuery: string): string {
+// ─── Rule-Based Analytical Fallback (Adopsi penuh dkpp-info saat API Gemini gangguan, menggunakan data Live Supabase) ───
+function generateDomainFallbackResponse(userQuery: string, coreSnapshot?: LiveCoreDbSnapshot | null): string {
   const q = userQuery.toLowerCase();
+
+  // 0. Pertanyaan Lokasi Rentan / Prioritas / FSVA / SKPG / Metode Borda (Langsung dari Live Supabase!)
+  if (
+    q.includes('rentan') ||
+    q.includes('rawan') ||
+    q.includes('prioritas') ||
+    q.includes('fsva') ||
+    q.includes('skpg') ||
+    q.includes('borda')
+  ) {
+    if (coreSnapshot && coreSnapshot.fsvaTopPriorityKelurahan.length > 0) {
+      const fsvaList = coreSnapshot.fsvaTopPriorityKelurahan
+        .map(
+          (it, idx) =>
+            `${idx + 1}. **[KELURAHAN:${it.kelurahan}]** (Kec. ${it.kecamatan}) — Skor IKP **${it.ikp.toFixed(2).replace('.', ',')}** (*Prioritas ${it.prioritas} — ${it.label}*)`
+        )
+        .join('\n');
+      const skpgList =
+        coreSnapshot.skpgWatchKelurahan.length > 0
+          ? coreSnapshot.skpgWatchKelurahan
+              .map(
+                (w, idx) =>
+                  `${idx + 1}. **[KELURAHAN:${w.kelurahan}]** (Kec. ${w.kecamatan}) — Prevalensi Balita Gizi Kurang/Sangat Kurang **${w.underweightPct.toFixed(2).replace('.', ',')}%** (*Status Pemanfaatan: ${w.statusGizi}*, *Skor Komposit SKPG: ${w.skorKomposit ?? '-'} — ${w.statusKomposit}*)`
+              )
+              .join('\n')
+          : '• Seluruh 43 kelurahan berada pada kategori **Aman** pada periode pemantauan SKPG terbaru.';
+      const bordaList = coreSnapshot.bordaTop10
+        .slice(0, 5)
+        .map(
+          (b) =>
+            `${b.rank}. **[KELURAHAN:${b.kelurahan}]** (Kec. ${b.kecamatan}) — Skor Borda **${b.sum}** (Desil ${b.desil} | IKP ${b.ikp.toFixed(2).replace('.', ',')} | Rata-rata Gizi Kurang YTD ${b.ytdUnderweightPct.toFixed(2).replace('.', ',')}%)`
+        )
+        .join('\n');
+
+      return `### 📍 Analisis Lokasi Paling Rentan & Prioritas Intervensi Pangan Kota Cilegon (Database Live PANCI)
+
+Berdasarkan pembaruan otomatis database **Supabase PANCI**, identifikasi lokus prioritas kerentanan pangan di Kota Cilegon dianalisis dari **tiga instrumen resmi**:
+
+---
+
+### 1. Pemetaan Tahunan FSVA Terbaru (Tahun ${coreSnapshot.latestFsvaYear})
+Walaupun tidak terdapat kelurahan pada kategori ekstrem *Prioritas 1 (Sangat Rentan)* maupun *Prioritas 2 (Rentan)*, hasil **FSVA Tahun ${coreSnapshot.latestFsvaYear}** menunjukkan terdapat **${coreSnapshot.fsvaTopPriorityKelurahan.length} kelurahan pada kategori Prioritas ${coreSnapshot.fsvaTopPriorityNumber} (${coreSnapshot.fsvaTopPriorityLabel})** yang menjadi **lokasi paling rentan pangan sekaligus Lokus Prioritas Utama Intervensi**:
+${fsvaList}
+
+---
+
+### 2. Pemantauan Kewaspadaan Bulanan SKPG Terbaru (${coreSnapshot.latestSkpgLabel})
+Berdasarkan surveilans bulanan **SKPG (${coreSnapshot.latestSkpgLabel})** sesuai formula resmi Badan Pangan Nasional (*Indeks Akses Harga YoY + Indeks Pemanfaatan Gizi Balita*):
+${skpgList}
+
+---
+
+### 3. Peringkat Gabungan Terpadu Metode Borda (${coreSnapshot.latestFsvaYear})
+Lima lokus prioritas teratas hasil penggabungan peringkat struktural FSVA dan rata-rata prevalensi gizi kurang SKPG sepanjang tahun berjalan:
+${bordaList}`;
+    }
+  }
 
   // 1. Identitas Pengembang / Admin (Sesuai dkpp-info)
   if (
@@ -743,6 +1212,19 @@ function buildGeminiContents(
 export async function POST(request: Request) {
   try {
     const body = await request.json();
+
+    // Endpoint sinkronisasi & pembersihan cache instan (dipicu saat klik tombol Sinkron DB atau upload data baru)
+    if (body?.action === 'refresh_cache') {
+      _ctxCache.clear();
+      const freshCore = await getCached('core_db_snapshot', TTL_1M, getLiveCoreDatabaseSnapshot);
+      return NextResponse.json({
+        success: true,
+        refreshed: true,
+        latestFsvaYear: freshCore.latestFsvaYear,
+        latestSkpgPeriod: freshCore.latestSkpgLabel,
+      });
+    }
+
     const rawUserMessage: string = body?.message || '';
     const history: HistoryMessage[] = Array.isArray(body?.history) ? body.history : [];
     const imageData: { data: string; mimeType: string } | undefined = body?.imageData;
@@ -1007,18 +1489,18 @@ export async function POST(request: Request) {
       }
     }
 
-    // 3. Conditional & TTL-Cached Context Aggregation (Hemat Supabase Egress!)
+    // 3. Conditional & TTL-Cached Context Aggregation (Auto-refresh 60 detik untuk FSVA & SKPG Live Supabase!)
     const trivial = isTrivialQuery(activeQuery) && !imageData?.data;
     const needPerikanan = !trivial && isPerikananQuery(activeQuery);
     const needRenstra = !trivial && isRenstraQuery(activeQuery);
     const needDetailedKelurahan =
       !trivial &&
-      (/kelurahan|kecamatan|sawah|penduduk|kamera cerdas|pasokan beras|peternak|fsva|skpg|stunting/.test(normMsg) ||
+      (/kelurahan|kecamatan|sawah|penduduk|kamera cerdas|pasokan beras|peternak|fsva|skpg|stunting|rentan|rawan|prioritas|borda/.test(normMsg) ||
         Object.keys(KELURAHAN_COORDINATES).some((k) => normMsg.includes(k.toLowerCase())));
 
-    const [spCtx, coreDbNarrative, perikananNarrative, renstraData, matchedChunks] = await Promise.all([
+    const [spCtx, coreDbSnapshot, perikananNarrative, renstraData, matchedChunks] = await Promise.all([
       getCached('sp_ctx', TTL_5M, getSpContextData).catch(() => ({} as Record<string, unknown>)),
-      trivial ? Promise.resolve('') : getCached('core_db_ctx', TTL_5M, getLiveCoreDatabaseContext).catch(() => ''),
+      trivial ? Promise.resolve(null) : getCached('core_db_snapshot', TTL_1M, getLiveCoreDatabaseSnapshot).catch(() => null),
       needPerikanan ? getCached('perikanan_ctx', TTL_10M, getPerikananContext).catch(() => '') : Promise.resolve(''),
       needRenstra
         ? getCached(`renstra_${normMsg.slice(0, 32)}`, TTL_10M, () => fetchRenstraData(activeQuery)).catch(() => undefined)
@@ -1026,6 +1508,7 @@ export async function POST(request: Request) {
       trivial ? Promise.resolve([] as MatchedKnowledgeChunk[]) : searchKnowledgeBase(activeQuery, 6).catch(() => [] as MatchedKnowledgeChunk[]),
     ]);
 
+    const coreDbNarrative = coreDbSnapshot?.narrative || '';
     const agriAndNeracaNarrative = trivial ? '' : buildAgricultureAndNeracaContext(spCtx, needDetailedKelurahan);
     const renstraNarrative = needRenstra ? buildRenstraContext(renstraData) : '';
     const kwtNarrative = !trivial ? (buildKwtPromptContext(activeQuery) || '') : '';
@@ -1070,7 +1553,7 @@ Pengembangan dilakukan secara bertahap dengan pendekatan inovatif yang menginteg
 
 ## ⚠️ ATURAN KRITIS CARA BERPIKIR & MENJAWAB (LANGKAH 0 — WAJIB DITERAPKAN SETIAP SAAT):
 
-Sebelum menyusun kalimat pertama, **klasifikasikan maksud pertanyaan pengguna** ke salah satu dari 3 kategori berikut:
+Sebelum menyusun kalimat pertama, **klasifikasikan secara internal (JANGAN menuliskan nama Kategori A/B/C di teks jawaban)** maksud pertanyaan pengguna ke salah satu dari 3 kategori berikut:
 
 ### KATEGORI A — PERTANYAAN ANALITIK / KUALITATIF / STRATEGIS / MENGAPA / NERACA
 Mengandung kata/maksud seperti: *"tantangan"*, *"isu"*, *"apa yang perlu dibenahi"*, *"permasalahan"*, *"kendala"*, *"rekomendasi"*, *"solusi"*, *"strategi"*, *"kebijakan"*, *"mengapa"*, *"kenapa"*, *"bagaimana cara"*, *"analisis"*, *"neraca"*, *"kemandirian"*, *"defisit"*, *"perbandingan"*, *"faktor penyebab"*.
@@ -1120,6 +1603,14 @@ Jika pengguna secara eksplisit meminta **grafik / chart / visualisasi tren / per
 }
 \`\`\`
 
+## 🚨 ATURAN KRITIS PEMBACAAN FSVA, SKPG & LOKUS PRIORITAS / RENTAN PANGAN (LIVE SUPABASE):
+- Seluruh data **FSVA**, **SKPG (Kecamatan & 43 Kelurahan)**, dan **Metode Borda** pada bagian \`LIVE DATABASE SUPABASE\` di bawah ditarik **secara otomatis dan real-time** dari tabel Supabase terbaru.
+- **WAJIB SELALU MENGGUNAKAN TAHUN FSVA TERBARU & PERIODE SKPG TERBARU** yang tertera di bagian \`C. PETA KERENTANAN & KETAHANAN PANGAN (FSVA LIVE SUPABASE)\` dan \`D. SISTEM KEWASPADAAN PANGAN DAN GIZI (SKPG LIVE SUPABASE)\`, kecuali pengguna secara eksplisit menanyakan tahun/bulan historis tertentu! Jika di dokumen RAG lama tertulis angka FSVA 2024/2025 yang berbeda dengan tabel \`LIVE DATABASE SUPABASE\`, **MENANGKAN 100% DATA LIVE DATABASE SUPABASE TERBARU**!
+- **DILARANG KERAS** menjawab *"tidak ada lokasi yang rentan / tidak ada lokasi prioritas"* hanya karena Prioritas 1 dan Prioritas 2 berjumlah 0 kelurahan! Ketika pengguna bertanya *"di mana lokasi paling rentan pangan?"*, *"kelurahan mana yang prioritas?"*, *"daerah rawan pangan"*, atau *"hasil FSVA / SKPG"*, Anda **WAJIB** menyajikan jawaban tajam berbasis bukti dari:
+  1. **FSVA Tahun Terbaru**: Sebutkan secara eksplisit daftar kelurahan pada kelompok prioritas paling rentan yang ada di Kota Cilegon (misal **Prioritas 3 — Agak Rentan** pada FSVA 2026 lengkap dengan skor IKP dan kecamatannya, diurutkan dari skor IKP terendah) sebagai lokus paling rentan secara struktural, sembari menjelaskan bahwa Prioritas 1–2 berjumlah 0 kelurahan.
+  2. **SKPG Bulanan Terbaru**: Sebutkan pula kelurahan/kecamatan yang berstatus **Rentan / Waspada** pada pemantauan bulanan SKPG periode aktif terbaru (baik aspek Indeks Pemanfaatan Gizi Balita IP maupun Skor Komposit IA+IP).
+  3. **Metode Borda (Bila Relevan)**: Tunjukkan irisan prioritas terpadu yang menggabungkan kerentanan struktural FSVA dan surveilans bulanan SKPG.
+
 ## 🗺️ TAG WILAYAH INTERAKTIF GIS & ATURAN FORMATTING KETAT:
 - Gunakan tag \`[KELURAHAN:NamaKelurahan]\` atau \`[KECAMATAN:NamaKecamatan]\` saat merujuk wilayah spesifik di Kota Cilegon agar pengguna dapat mengeklik sorotan peta GIS.
 - **DILARANG KERAS** menggunakan sintaks LaTeX/dollar (\`$...$\`, \`$$...$$\`, \`\\rightarrow\`, \`\\times\`). Tulis rumus langsung dengan karakter bersih: \`→\`, \`×\`, \`÷\`, \`≤\`, \`≥\`.
@@ -1150,11 +1641,11 @@ ${knowledgeNarrative ? `\n${knowledgeNarrative}\n` : ''}`;
         usedModel = res.model;
       } catch (err) {
         console.warn('[PANCI AI Intelligence] Gemini unavailable, activating rule-based analytical synthesizer:', err);
-        rawText = generateDomainFallbackResponse(activeQuery);
+        rawText = generateDomainFallbackResponse(activeQuery, coreDbSnapshot);
         usedModel = 'panci-synthesizer-offline';
       }
     } else {
-      rawText = generateDomainFallbackResponse(activeQuery);
+      rawText = generateDomainFallbackResponse(activeQuery, coreDbSnapshot);
       usedModel = 'panci-synthesizer-offline';
     }
 
@@ -1382,12 +1873,36 @@ ${knowledgeNarrative ? `\n${knowledgeNarrative}\n` : ''}`;
         }
       }
 
-      // Mode tematik choropleth hanya bila relevan dengan peta/spasial
-      if (qLower.includes('peta') || qLower.includes('spasial') || qLower.includes('choropleth') || qLower.includes('fsva') || qLower.includes('skpg')) {
+      // Mode tematik choropleth otomatis untuk pertanyaan peta/spasial/FSVA/SKPG/lokasi rentan/prioritas
+      const isVulnerabilityQuery =
+        qLower.includes('rentan') ||
+        qLower.includes('rawan') ||
+        qLower.includes('prioritas') ||
+        qLower.includes('borda');
+      if (
+        qLower.includes('peta') ||
+        qLower.includes('spasial') ||
+        qLower.includes('choropleth') ||
+        qLower.includes('fsva') ||
+        qLower.includes('skpg') ||
+        isVulnerabilityQuery
+      ) {
         let detectedThematicMode: 'none' | 'ikp' | 'penduduk' | 'fsva' | 'skpg' | 'stunting' | undefined;
-        if (qLower.includes('fsva') || qLower.includes('prioritas kerentanan')) detectedThematicMode = 'fsva';
-        else if (qLower.includes('skpg') || qLower.includes('kewaspadaan pangan')) detectedThematicMode = 'skpg';
-        else if (qLower.includes('stunting')) detectedThematicMode = 'stunting';
+        if (qLower.includes('skpg') || qLower.includes('kewaspadaan pangan') || qLower.includes('gizi kurang') || qLower.includes('gizi buruk')) {
+          detectedThematicMode = 'skpg';
+          if (wilayahHighlight.length === 0 && coreDbSnapshot?.skpgWatchKelurahan?.length) {
+            for (const w of coreDbSnapshot.skpgWatchKelurahan) {
+              if (!wilayahHighlight.includes(w.kelurahan)) wilayahHighlight.push(w.kelurahan);
+            }
+          }
+        } else if (qLower.includes('fsva') || qLower.includes('prioritas kerentanan') || isVulnerabilityQuery) {
+          detectedThematicMode = 'fsva';
+          if (wilayahHighlight.length === 0 && coreDbSnapshot?.fsvaTopPriorityKelurahan?.length) {
+            for (const it of coreDbSnapshot.fsvaTopPriorityKelurahan) {
+              if (!wilayahHighlight.includes(it.kelurahan)) wilayahHighlight.push(it.kelurahan);
+            }
+          }
+        } else if (qLower.includes('stunting')) detectedThematicMode = 'stunting';
         else if (qLower.includes('kepadatan penduduk')) detectedThematicMode = 'penduduk';
         else if (qLower.includes('peta ikp')) detectedThematicMode = 'ikp';
 

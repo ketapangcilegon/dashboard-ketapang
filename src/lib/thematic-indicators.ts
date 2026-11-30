@@ -223,6 +223,37 @@ export function resolveKelurahanData(
     }
   }
 
+  // 3. Overwrite SKPG Kelurahan dengan data terbaru Supabase (gizi_balita_skpg_kelurahan / skpg_matang)
+  if (supabaseData?.giziBalita?.length) {
+    const giziRow = supabaseData.giziBalita.find((r: any) =>
+      isKelurahanMatch(r.kelurahan || r.nama_kelurahan, cleanName)
+    );
+    if (giziRow && Number(giziRow.total_balita) > 0) {
+      const sk = Number(giziRow.bb_sangat_kurang || 0);
+      const k = Number(giziRow.bb_kurang || 0);
+      const tot = Number(giziRow.total_balita || 0);
+      const pct = ((sk + k) / tot) * 100;
+      record.skpgStatus = pct > 15 ? 'rentan' : pct >= 10 ? 'waspada' : 'aman';
+      record.isPlaceholder = false;
+    }
+  } else if (supabaseData?.skpgMatang?.length) {
+    const skpgRow = supabaseData.skpgMatang.find((r: any) =>
+      isKelurahanMatch(r.nama_kelurahan || r.kelurahan, cleanName)
+    );
+    if (skpgRow) {
+      const sk = Number(skpgRow.gizi_sangat_kurang || 0);
+      const k = Number(skpgRow.gizi_kurang || 0);
+      const n = Number(skpgRow.gizi_normal || 0);
+      const l = Number(skpgRow.gizi_berlebih || 0);
+      const tot = sk + k + n + l;
+      if (tot > 0) {
+        const pct = ((sk + k) / tot) * 100;
+        record.skpgStatus = pct > 15 ? 'rentan' : pct >= 10 ? 'waspada' : 'aman';
+        record.isPlaceholder = false;
+      }
+    }
+  }
+
   return record;
 }
 

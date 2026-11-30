@@ -566,15 +566,29 @@ export default function AIIntelligencePanel({
     setSyncing(true);
     setSyncSuccessMsg(null);
     try {
-      const res = await fetch('/api/sp-sync', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ force: true }),
-      });
-      const data = await res.json();
-      if (res.ok && data.success) {
-        setSyncSuccessMsg('Database Serumpun-Padi berhasil disinkronkan!');
+      const [spRes, aiCacheRes] = await Promise.allSettled([
+        fetch('/api/sp-sync', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ force: true }),
+        }),
+        fetch('/api/ai-intelligence', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'refresh_cache' }),
+        }),
+      ]);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('panci_sync_db'));
+      }
+      const aiOk = aiCacheRes.status === 'fulfilled' && aiCacheRes.value.ok;
+      const spOk = spRes.status === 'fulfilled' && spRes.value.ok;
+      if (aiOk || spOk) {
+        setSyncSuccessMsg('Database PANCI (FSVA, SKPG & GIS) berhasil diperbarui!');
         setTimeout(() => setSyncSuccessMsg(null), 3500);
+      } else {
+        setSyncSuccessMsg('Gagal menyinkronkan database.');
+        setTimeout(() => setSyncSuccessMsg(null), 3000);
       }
     } catch {
       setSyncSuccessMsg('Gagal menyinkronkan database.');

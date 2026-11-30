@@ -706,24 +706,38 @@ export default function AIIntelligenceMap({
 
   // Lazy-fetch indikator tematik dari Supabase HANYA jika user/AI mengaktifkan mode tematik (0 egress saat default)
   useEffect(() => {
-    if (thematicMode === 'none' || cachedIndicatorMem) return;
     let cancelled = false;
-    async function fetchIndicatorData() {
+    async function fetchIndicatorData(force = false) {
+      if (!force && (thematicMode === 'none' || cachedIndicatorMem)) return;
       try {
         const [fsvaRes, skpgRes, giziRes] = await Promise.all([
           supabase
             .from('fsva_matang')
-            .select('nama_kelurahan, ikp, periode')
+            .select('nama_kelurahan, ikp, periode, stunting')
             .order('periode', { ascending: false })
+            .limit(130),
+          supabase.from('skpg_matang').select('*').order('periode', { ascending: false }).limit(86),
+          supabase
+            .from('gizi_balita_skpg_kelurahan')
+            .select('tahun, bulan, kelurahan, bb_sangat_kurang, bb_kurang, total_balita, nilai, status')
+            .gt('total_balita', 0)
+            .order('tahun', { ascending: false })
+            .order('bulan', { ascending: false })
             .limit(86),
-          supabase.from('skpg_matang').select('*').limit(86),
-          supabase.from('gizi_balita_skpg_kelurahan').select('kelurahan, bb_sangat_kurang, bb_kurang, total_balita, nilai, status').limit(86),
         ]);
         if (cancelled) return;
+        const allGizi = giziRes.data || [];
+        const latestGizi = allGizi.length > 0
+          ? allGizi.filter((r: any) => r.tahun === allGizi[0].tahun && r.bulan === allGizi[0].bulan)
+          : [];
+        const allFsva = fsvaRes.data || [];
+        const latestFsva = allFsva.length > 0
+          ? allFsva.filter((r: any) => r.periode === allFsva[0].periode)
+          : [];
         const nextData = {
-          fsvaMatang: fsvaRes.data || [],
+          fsvaMatang: latestFsva,
           skpgMatang: skpgRes.data || [],
-          giziBalita: giziRes.data || [],
+          giziBalita: latestGizi,
         };
         cachedIndicatorMem = nextData;
         setIndicatorData(nextData);
@@ -731,9 +745,16 @@ export default function AIIntelligenceMap({
         console.warn('Fallback ke baseline 43 kelurahan Cilegon:', err);
       }
     }
-    fetchIndicatorData();
+    fetchIndicatorData(false);
+
+    const onSyncDb = () => {
+      cachedIndicatorMem = null;
+      fetchIndicatorData(true);
+    };
+    window.addEventListener('panci_sync_db', onSyncDb);
     return () => {
       cancelled = true;
+      window.removeEventListener('panci_sync_db', onSyncDb);
     };
   }, [thematicMode]);
 
