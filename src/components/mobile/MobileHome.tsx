@@ -683,7 +683,7 @@ export default function MobileHome({
     },
     {
       id: 'ai_intelligence',
-      name: 'RAG Chatbot',
+      name: 'Chat PANCI',
       tag: 'Asisten AI',
       icon: <Bot className="w-5 h-5 text-white" />,
       gradient: 'from-[#6366F1] to-[#4F46E5]',

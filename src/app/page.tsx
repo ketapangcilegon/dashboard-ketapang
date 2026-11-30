@@ -2053,7 +2053,7 @@ export default function DashboardPage() {
                              <div className="flex items-center gap-2 min-w-0">
                                <div className="w-1.5 h-4 bg-emerald-600 rounded-full shrink-0"></div>
                                <h2 className="text-xs sm:text-base font-black text-emerald-950 tracking-tight leading-snug">
-                                 RAG Chatbot - Food Security Intelligence
+                                 Chat DKPP - Food Security Intelligence
                                </h2>
                              </div>
                              <button
@@ -2777,6 +2777,54 @@ export default function DashboardPage() {
             </footer>
           )}
         </main>
+
+        {/* Floating-Permanent Chat PANCI Launcher (Khusus Beranda Desktop sesuai Mockup) */}
+        {currentView === 'beranda' && (
+          <button
+            type="button"
+            onClick={() => setCurrentView('ai_intelligence')}
+            onMouseEnter={() => {
+              import('@/components/AIIntelligenceView');
+            }}
+            aria-label="Buka Chat PANCI"
+            title="Klik untuk membuka Chat PANCI - Partner Analisis Pangan Cilegon"
+            className="hidden lg:flex print:hidden fixed bottom-4 right-5 z-40 flex-col items-center group cursor-pointer select-none transition-transform duration-300 hover:scale-105 active:scale-95 focus:outline-none bg-transparent border-0 p-1"
+            style={{
+              filter: 'drop-shadow(0 0 6px rgba(255,255,255,0.96)) drop-shadow(0 4px 12px rgba(6,78,59,0.22))',
+            }}
+          >
+            {/* Speech Bubble Badge "CHAT" di atas logo PANCI sesuai mockup */}
+            <div className="relative -mb-2 z-10 flex items-center justify-center transform -rotate-6 group-hover:rotate-0 transition-transform duration-300">
+              <svg
+                className="w-3.5 h-3.5 text-[#38b000] -mr-0.5 -mt-3.5 shrink-0"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="3.2"
+                strokeLinecap="round"
+              >
+                <line x1="18" y1="6" x2="14" y2="2" />
+                <line x1="12" y1="11" x2="6" y2="8" />
+                <line x1="13" y1="17" x2="7" y2="18" />
+              </svg>
+              <div className="relative bg-gradient-to-r from-[#15803d] via-[#16a34a] to-[#4ade80] p-[2px] rounded-xl shadow-sm">
+                <div className="bg-gradient-to-br from-[#14532d] via-[#15803d] to-[#16a34a] px-3 py-0.5 rounded-[10px] flex items-center justify-center">
+                  <span className="text-[11px] xl:text-xs font-black tracking-wider text-white leading-tight">
+                    CHAT
+                  </span>
+                </div>
+                <div className="w-2.5 h-2.5 bg-[#16a34a] rotate-45 absolute -bottom-1 left-1/2 -translate-x-1/2 rounded-[2px]" />
+              </div>
+            </div>
+
+            {/* Logo PANCI Transparan */}
+            <img
+              src="/chat%20panci/logo%20panci%20transparant.png"
+              alt="Chat PANCI - Partner Analisis Pangan Cilegon"
+              className="w-28 xl:w-32 h-auto object-contain select-none pointer-events-none"
+            />
+          </button>
+        )}
       </div>
 
       <style dangerouslySetInnerHTML={{ __html: `

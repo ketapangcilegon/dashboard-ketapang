@@ -176,7 +176,7 @@ export default function MobileFeatureCatalogModal({
         },
         {
           id: 'ai_intelligence',
-          title: 'RAG Chatbot',
+          title: 'Chat PANCI',
           subtitle: 'Chatbot Pangan Cilegon & Asisten Pangan cerdas',
           icon: <Bot className="w-5 h-5 text-white" />,
           gradient: 'from-indigo-600 to-blue-600',

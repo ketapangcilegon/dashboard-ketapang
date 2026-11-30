@@ -87,7 +87,7 @@ export default function AIIntelligenceView() {
             <div>
               <div className="flex items-center gap-2 flex-wrap">
                 <h2 className="font-extrabold text-slate-800 text-sm sm:text-base tracking-wide leading-snug">
-                  RAG Chatbot - Food Security Intelligence
+                  Chat DKPP - Food Security Intelligence
                 </h2>
               </div>
             </div>

@@ -830,7 +830,7 @@ export default function AIIntelligencePanel({
       <div className="px-3 sm:px-4 py-1.5 bg-slate-50 border-b border-slate-100 flex items-center justify-between text-[10px] text-slate-500 shrink-0">
         <div className="flex items-center gap-1.5 font-bold">
           <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-          <span className="text-slate-700 font-extrabold">RAG Chatbot - Food Security Intelligence</span>
+          <span className="text-slate-700 font-extrabold">Chat DKPP - Food Security Intelligence</span>
           {syncSuccessMsg && (
             <span className="text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded font-black animate-pulse ml-2">
               {syncSuccessMsg}
@@ -871,10 +871,10 @@ export default function AIIntelligencePanel({
           {/* Empty State — Sesuai dkpp-info */}
           {messages.length === 0 && !loading && (
             <div className="max-w-2xl mx-auto min-h-[50vh] flex flex-col items-center justify-center text-center animate-in fade-in duration-300 space-y-4 px-2 py-3">
-              <div className="w-16 h-16 sm:w-24 sm:h-24 relative flex items-center justify-center select-none">
+              <div className="w-32 h-22 sm:w-44 sm:h-28 relative flex items-center justify-center select-none">
                 <img
-                  src="/ikon-chatDKPP.png"
-                  alt="Food Security Intelligence Kota Cilegon"
+                  src="/chat%20panci/logo%20panci%20transparant.png"
+                  alt="Chat DKPP - Partner Analisis Pangan Cilegon"
                   className="w-full h-full object-contain select-none"
                 />
               </div>
@@ -978,12 +978,12 @@ export default function AIIntelligencePanel({
               ) : (
                 <div className="flex gap-0 sm:gap-3 justify-start mb-4 group">
                   <div
-                    className="hidden sm:flex w-8 h-8 items-center justify-center shrink-0 mt-0.5 select-none"
-                    title="Food Security Intelligence Assistant"
+                    className="hidden sm:flex w-9 h-9 items-center justify-center shrink-0 mt-0.5 select-none"
+                    title="Chat DKPP - Food Security Intelligence"
                   >
                     <img
-                      src="/ikon-chatDKPP.png"
-                      alt="DKPP AI"
+                      src="/chat%20panci/logo%20panci%20transparant.png"
+                      alt="Chat DKPP"
                       className="w-full h-full object-contain"
                     />
                   </div>
@@ -1152,10 +1152,10 @@ export default function AIIntelligencePanel({
           {/* Loading Indicator */}
           {loading && (
             <div className="flex gap-2.5 sm:gap-3 justify-start items-center mb-4">
-              <div className="hidden sm:flex w-8 h-8 items-center justify-center shrink-0 select-none">
+              <div className="hidden sm:flex w-9 h-9 items-center justify-center shrink-0 select-none">
                 <img
-                  src="/ikon-chatDKPP.png"
-                  alt="DKPP AI"
+                  src="/chat%20panci/logo%20panci%20transparant.png"
+                  alt="Chat DKPP"
                   className="w-full h-full object-contain animate-pulse"
                 />
               </div>

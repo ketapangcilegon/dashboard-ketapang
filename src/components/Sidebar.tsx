@@ -62,7 +62,7 @@ export default function Sidebar({
   };
 
   const fiturUtamaSub = [
-    { label: 'RAG Chatbot', view: 'ai_intelligence' },
+    { label: 'Chat PANCI', view: 'ai_intelligence' },
     { label: 'Panel Harga Pangan Strategis', view: 'harga_full' },
     { label: 'Peta Tematik FSVA dan SKPG', view: 'peta_full' },
     { label: 'Forecast Harga Pangan & EWS', view: 'forecasting' },
@@ -80,7 +80,6 @@ export default function Sidebar({
   ];
 
   const linkExternalSub = [
-    { label: 'DKPP.info', url: 'https://dkpp.info/' },
     { label: 'FSVA.my.id', url: 'https://fsva.my.id/' },
     { label: 'SerumpunPadi.web.id', url: 'https://serumpunpadi.web.id' }
   ];

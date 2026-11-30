@@ -53,7 +53,7 @@ export default function MobileTopBar({
         return { title: 'AI Insight', subtitle: 'Food Security Intelligence & Analisis AI' };
       case 'ai_intelligence':
       case 'ai_insight':
-        return { title: 'RAG Chatbot', subtitle: 'Chatbot Pangan Cilegon & Asisten Pangan' };
+        return { title: 'Chat PANCI', subtitle: 'Chatbot Pangan Cilegon & Asisten Pangan' };
       case 'ketersediaan':
         return { title: 'Pilar Ketersediaan', subtitle: 'Produksi, Cadangan & NBM' };
       case 'keterjangkauan':
