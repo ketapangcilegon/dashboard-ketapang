@@ -845,8 +845,7 @@ export default function AIIntelligencePanel({
         <div className="flex items-center gap-1.5 font-bold">
           <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
           <span className="text-slate-700 font-extrabold">
-            <span className="md:hidden">Chat PANCI - Food Security Intelligence</span>
-            <span className="hidden md:inline">Chat DKPP - Food Security Intelligence</span>
+            Chat PANCI - Food Security Intelligence
           </span>
           {syncSuccessMsg && (
             <span className="text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded font-black animate-pulse ml-2">
@@ -891,7 +890,7 @@ export default function AIIntelligencePanel({
               <div className="w-32 h-22 sm:w-44 sm:h-28 relative flex items-center justify-center select-none">
                 <img
                   src="/chat%20panci/logo%20panci%20transparant.png"
-                  alt="Chat DKPP - Partner Analisis Pangan Cilegon"
+                  alt="Chat PANCI - Partner Analisis Pangan Cilegon"
                   className="w-full h-full object-contain select-none"
                 />
               </div>
@@ -996,11 +995,11 @@ export default function AIIntelligencePanel({
                 <div className="flex gap-0 sm:gap-3 justify-start mb-4 group">
                   <div
                     className="hidden sm:flex w-9 h-9 items-center justify-center shrink-0 mt-0.5 select-none"
-                    title="Chat DKPP - Food Security Intelligence"
+                    title="Chat PANCI - Food Security Intelligence"
                   >
                     <img
                       src="/chat%20panci/logo%20panci%20transparant.png"
-                      alt="Chat DKPP"
+                      alt="Chat PANCI"
                       className="w-full h-full object-contain"
                     />
                   </div>
@@ -1172,7 +1171,7 @@ export default function AIIntelligencePanel({
               <div className="hidden sm:flex w-9 h-9 items-center justify-center shrink-0 select-none">
                 <img
                   src="/chat%20panci/logo%20panci%20transparant.png"
-                  alt="Chat DKPP"
+                  alt="Chat PANCI"
                   className="w-full h-full object-contain animate-pulse"
                 />
               </div>

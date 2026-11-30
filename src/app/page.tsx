@@ -53,6 +53,7 @@ const AnalisisSKPG = dynamic(() => import('@/components/AnalisisSKPG'), { ssr: f
 const AnalisisSKPGKelurahan = dynamic(() => import('@/components/AnalisisSKPGKelurahan'), { ssr: false });
 const KalenderSKPG = dynamic(() => import('@/components/KalenderSKPG'), { ssr: false });
 const TentangAplikasi = dynamic(() => import('@/components/TentangAplikasi'), { ssr: false });
+const GlosariumView = dynamic(() => import('@/components/GlosariumView'), { ssr: false });
 const ForecastView = dynamic(() => import('@/components/ForecastView'), { ssr: false });
 const ValidasiForecastView = dynamic(() => import('@/components/ValidasiForecastView'), { ssr: false });
 const RadarKelurahan = dynamic(() => import('@/components/RadarKelurahan'), { ssr: false });
@@ -77,7 +78,7 @@ import MobileAppContainer from '@/components/mobile/MobileAppContainer';
 import ErrorBoundary from '@/components/ErrorBoundary';
 import MobileVersionModal from '@/components/mobile/MobileVersionModal';
 import { APP_VERSION } from '@/lib/version';
-import { Loader2, ChevronLeft, ChevronRight, ArrowLeft, ArrowRight, Brain, BarChart3, TrendingUp, Package, Utensils, Leaf, FileText, Info } from 'lucide-react';
+import { Loader2, ChevronLeft, ChevronRight, ArrowLeft, ArrowRight, Brain, BarChart3, TrendingUp, Package, Utensils, Leaf, FileText, Info, Lightbulb, X } from 'lucide-react';
 import { ResponsiveContainer, ComposedChart, Line, Area, XAxis, YAxis, Tooltip, CartesianGrid, ReferenceLine, LabelList } from 'recharts';
 
 interface MiniBenchmarkChartProps {
@@ -462,9 +463,14 @@ export default function DashboardPage() {
   };
 
   const [activeMobileIndex, setActiveMobileIndex] = useState<number>(0);
+  const [activeDesktopInfoPanel, setActiveDesktopInfoPanel] = useState<'harga' | 'peta' | 'chat_panci' | 'ikp_pou' | null>(null);
+  const toggleDesktopInfoPanel = (key: 'harga' | 'peta' | 'chat_panci' | 'ikp_pou') => {
+    setActiveDesktopInfoPanel((prev) => (prev === key ? null : key));
+  };
   const [isDesktopViewport, setIsDesktopViewport] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 1024 : false
   );
+  const [hasClientMounted, setHasClientMounted] = useState<boolean>(false);
 
   const handleMobileScroll = (e: React.UIEvent<HTMLDivElement>) => {
     const container = e.currentTarget;
@@ -492,6 +498,7 @@ export default function DashboardPage() {
 
 
   useEffect(() => {
+    setHasClientMounted(true);
     const handleResize = () => {
       const w = window.innerWidth;
       setIsDesktopViewport(w >= 1024);
@@ -1606,29 +1613,35 @@ export default function DashboardPage() {
       return <TentangAplikasi onBack={() => setCurrentView('beranda')} />;
     }
 
+    if (currentView === 'glosarium') {
+      return <GlosariumView />;
+    }
+
     return null;
   };
 
   return (
     <>
-      {/* 📱 MOBILE VERSION ONLY (Vibes Android Mobile First - Active when viewport < lg) */}
+      {/* 📱 MOBILE VERSION ONLY (Vibes Android Mobile First - Active & Mounted ONLY when viewport < lg) */}
       <div className="block lg:hidden min-h-screen bg-[#F5F7F9] text-slate-800 font-sans">
-        <MobileAppContainer
-          currentView={currentView}
-          setCurrentView={setCurrentView}
-          livePrices={livePrices}
-          liveDate={liveDate}
-          liveHistory={liveHistory}
-          previousHargaData={previousHargaData}
-          overallScore={82.4}
-          balitaStatus={getBalitaData().status}
-          ikpData={ikpData}
-          fsvaMatangData={fsvaMatangData}
-          benchmarkCurrentData={getBenchmarkData()}
-          benchmarkList={benchmarkList}
-        >
-          {!isDesktopViewport && renderMobileSubView()}
-        </MobileAppContainer>
+        {hasClientMounted && !isDesktopViewport && (
+          <MobileAppContainer
+            currentView={currentView}
+            setCurrentView={setCurrentView}
+            livePrices={livePrices}
+            liveDate={liveDate}
+            liveHistory={liveHistory}
+            previousHargaData={previousHargaData}
+            overallScore={82.4}
+            balitaStatus={getBalitaData().status}
+            ikpData={ikpData}
+            fsvaMatangData={fsvaMatangData}
+            benchmarkCurrentData={getBenchmarkData()}
+            benchmarkList={benchmarkList}
+          >
+            {renderMobileSubView()}
+          </MobileAppContainer>
+        )}
       </div>
 
       {/* 🖥️ DESKTOP VERSION ONLY (Hidden on mobile, 100% Intact Existing Dashboard) */}
@@ -1952,7 +1965,50 @@ export default function DashboardPage() {
                             <h3 className="font-extrabold text-slate-800 text-sm sm:text-base leading-none uppercase tracking-wide">
                               PANEL HARGA PANGAN STRATEGIS
                             </h3>
+                            <button
+                              type="button"
+                              onClick={() => toggleDesktopInfoPanel('harga')}
+                              className={`p-1.5 rounded-full transition-all border flex items-center justify-center cursor-pointer shrink-0 ${
+                                activeDesktopInfoPanel === 'harga'
+                                  ? 'bg-amber-400 text-amber-950 border-amber-500 shadow-sm ring-2 ring-amber-300 scale-105'
+                                  : 'bg-amber-50 hover:bg-amber-100 text-amber-600 border-amber-300 shadow-2xs'
+                              }`}
+                              title="Konsep & Metodologi SAGON (Harga Pangan Strategis)"
+                              aria-label="Konsep & Metodologi SAGON"
+                            >
+                              <Lightbulb className="w-3.5 h-3.5 sm:w-4 sm:h-4 fill-amber-400 text-amber-600 lamp-blink-glow" />
+                            </button>
                           </div>
+
+                          {activeDesktopInfoPanel === 'harga' && (
+                            <div className="mt-2 bg-gradient-to-br from-amber-50 via-yellow-50/80 to-emerald-50 border border-amber-300/80 rounded-2xl p-3 text-slate-800 shadow-sm text-left animate-in fade-in slide-in-from-top-2 duration-200">
+                              <div className="flex items-center justify-between pb-1.5 border-b border-amber-200">
+                                <span className="text-[11px] font-black uppercase tracking-tight text-amber-950 flex items-center gap-1.5">
+                                  <Lightbulb className="w-3.5 h-3.5 fill-amber-500 text-amber-700 shrink-0" />
+                                  Konsep &amp; Metodologi SAGON (Harga Pasar Strategis)
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => setActiveDesktopInfoPanel(null)}
+                                  className="text-slate-400 hover:text-slate-700 p-0.5 rounded-md hover:bg-black/5 cursor-pointer"
+                                  aria-label="Tutup Info"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                              <div className="pt-2 text-xs leading-relaxed text-slate-700 space-y-1.5">
+                                <p>
+                                  <strong>Sistem Informasi Harga Pangan Harian (SAGON):</strong> Mengagregasi data harga konsumen 13 komoditas pangan strategis secara harian langsung dari 3 pasar tradisional utama Kota Cilegon (Pasar Kranggot, Pasar Blok F, dan Pasar Baru Merak).
+                                </p>
+                                <p>
+                                  <strong>Ambang Batas Status YoY &amp; Volatilitas (CV):</strong>
+                                  <br />• <strong>Aman / Stabil:</strong> Harga turun atau stabil dibandingkan periode yang sama tahun sebelumnya (YoY), dengan Koefisien Variasi (CV) ≤ 5%.
+                                  <br />• <strong>Naik:</strong> Kenaikan harga moderat ≤ 5% YoY yang terus dipantau petugas enumerator pasar.
+                                  <br />• <strong>Waspada:</strong> Kenaikan harga &gt; 5% YoY atau CV &gt; 10% yang memicu sinyal pemantauan intensif dan intervensi stabilisasi pasokan oleh DKPP Kota Cilegon.
+                                </p>
+                              </div>
+                            </div>
+                          )}
                         </div>
 
                         <div className="dashboard-card border border-[#E9E4D5] bg-gradient-to-br from-[#FCFAF2] via-[#F7F4EB] to-[#EFEAD8] flex-1 min-h-[420px] flex flex-col print:h-[380px] print:min-h-0">
@@ -1976,7 +2032,49 @@ export default function DashboardPage() {
                             <h3 className="font-extrabold text-slate-800 text-sm sm:text-base leading-none uppercase tracking-wide">
                               PETA TEMATIK FSVA & SKPG
                             </h3>
+                            <button
+                              type="button"
+                              onClick={() => toggleDesktopInfoPanel('peta')}
+                              className={`p-1.5 rounded-full transition-all border flex items-center justify-center cursor-pointer shrink-0 ${
+                                activeDesktopInfoPanel === 'peta'
+                                  ? 'bg-amber-400 text-amber-950 border-amber-500 shadow-sm ring-2 ring-amber-300 scale-105'
+                                  : 'bg-amber-50 hover:bg-amber-100 text-amber-600 border-amber-300 shadow-2xs'
+                              }`}
+                              title="Konsep & Metodologi Peta Tematik FSVA, SKPG & Metode Borda"
+                              aria-label="Konsep & Metodologi Peta Tematik"
+                            >
+                              <Lightbulb className="w-3.5 h-3.5 sm:w-4 sm:h-4 fill-amber-400 text-amber-600 lamp-blink-glow" />
+                            </button>
                           </div>
+
+                          {activeDesktopInfoPanel === 'peta' && (
+                            <div className="mt-2 bg-gradient-to-br from-amber-50 via-yellow-50/80 to-emerald-50 border border-amber-300/80 rounded-2xl p-3 text-slate-800 shadow-sm text-left animate-in fade-in slide-in-from-top-2 duration-200">
+                              <div className="flex items-center justify-between pb-1.5 border-b border-amber-200">
+                                <span className="text-[11px] font-black uppercase tracking-tight text-amber-950 flex items-center gap-1.5">
+                                  <Lightbulb className="w-3.5 h-3.5 fill-amber-500 text-amber-700 shrink-0" />
+                                  Konsep &amp; Metodologi Peta Tematik FSVA, SKPG &amp; Borda (43 Kelurahan)
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => setActiveDesktopInfoPanel(null)}
+                                  className="text-slate-400 hover:text-slate-700 p-0.5 rounded-md hover:bg-black/5 cursor-pointer"
+                                  aria-label="Tutup Info"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                              <div className="pt-2 text-xs leading-relaxed text-slate-700 space-y-1.5">
+                                <p>
+                                  <strong>Food Security and Vulnerability Atlas (FSVA):</strong> Peta tematik kerentanan pangan struktural tahunan 43 kelurahan di Kota Cilegon (Prioritas 1–3: kategori rentan pangan / fokus intervensi; Prioritas 4–6: kategori tahan pangan).
+                                </p>
+                                <p>
+                                  <strong>SKPG Bulanan &amp; Metode Borda:</strong>
+                                  <br />• <strong>Layer SKPG:</strong> Memetakan kewaspadaan gizi dan pangan bulanan kelurahan (Aman &lt; 10%, Waspada 10–15%, Rentan &gt; 15%).
+                                  <br />• <strong>Layer Metode Borda:</strong> Pemeringkatan multi-kriteria terpadu (Desil 1–10) yang menggabungkan skor struktural FSVA dan rata-rata surveilans bulanan SKPG guna menentukan lokus prioritas intervensi paling objektif.
+                                </p>
+                              </div>
+                            </div>
+                          )}
                         </div>
 
                         <div className="dashboard-card border border-[#E9E4D5] bg-gradient-to-br from-[#FCFAF2] via-[#F7F4EB] to-[#EFEAD8] h-[420px] lg:h-full lg:flex-1 flex flex-col print:h-[380px] print:min-h-0">
@@ -2025,9 +2123,49 @@ export default function DashboardPage() {
                       <div className="flex items-center gap-2">
                         <div className="w-1.5 h-4 sm:h-5 bg-emerald-600 rounded-full shrink-0"></div>
                         <h3 className="font-extrabold text-slate-800 text-sm sm:text-base leading-none uppercase tracking-wide">
-                          IKP & POU KOTA CILEGON 5 TAHUN TERAKHIR
+                          IKP &amp; POU KOTA CILEGON 5 TAHUN TERAKHIR
                         </h3>
+                        <button
+                          type="button"
+                          onClick={() => toggleDesktopInfoPanel('ikp_pou')}
+                          className={`p-1.5 rounded-full transition-all border flex items-center justify-center cursor-pointer shrink-0 ${
+                            activeDesktopInfoPanel === 'ikp_pou'
+                              ? 'bg-amber-400 text-amber-950 border-amber-500 shadow-sm ring-2 ring-amber-300 scale-105'
+                              : 'bg-amber-50 hover:bg-amber-100 text-amber-600 border-amber-300 shadow-2xs'
+                          }`}
+                          title="Konsep & Metodologi IKP & PoU"
+                          aria-label="Konsep & Metodologi IKP & PoU"
+                        >
+                          <Lightbulb className="w-3.5 h-3.5 sm:w-4 sm:h-4 fill-amber-400 text-amber-600 lamp-blink-glow" />
+                        </button>
                       </div>
+
+                      {activeDesktopInfoPanel === 'ikp_pou' && (
+                        <div className="mt-2 bg-gradient-to-br from-amber-50 via-yellow-50/80 to-emerald-50 border border-amber-300/80 rounded-2xl p-3.5 text-slate-800 shadow-sm text-left animate-in fade-in slide-in-from-top-2 duration-200 max-w-4xl">
+                          <div className="flex items-center justify-between pb-1.5 border-b border-amber-200">
+                            <span className="text-[11px] font-black uppercase tracking-tight text-amber-950 flex items-center gap-1.5">
+                              <Lightbulb className="w-3.5 h-3.5 fill-amber-500 text-amber-700 shrink-0" />
+                              Konsep &amp; Metodologi IKP &amp; PoU
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setActiveDesktopInfoPanel(null)}
+                              className="text-slate-400 hover:text-slate-700 p-0.5 rounded-md hover:bg-black/5 cursor-pointer"
+                              aria-label="Tutup Info"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                          <div className="pt-2 text-xs leading-relaxed text-slate-700 space-y-2">
+                            <p>
+                              <strong>1. Indeks Ketahanan Pangan (IKP):</strong> Ukuran komposit makro tahunan berdasarkan metodologi Badan Pangan Nasional (Bapanas). IKP mengevaluasi 3 pilar utama: <em>Ketersediaan</em> (ketersediaan pangan per kapita), <em>Keterjangkauan</em> (akses fisik dan daya beli ekonomi masyarakat terhadap pangan), serta <em>Pemanfaatan</em> (aspek gizi, air bersih, dan sanitasi lingkungan). Skala skor 0–100, di mana nilai &ge; 70 masuk kategori <strong>Tahan/Sangat Tahan Pangan</strong>.
+                            </p>
+                            <p>
+                              <strong>2. Prevalence of Undernourishment (PoU):</strong> Persentase perkiraan penduduk yang mengonsumsi energi pangan harian di bawah standar Kebutuhan Energi Minimum (Minimum Dietary Energy Requirement/MDER). Kota Cilegon konsisten menjaga PoU pada level rendah dan stabil (2,78% di tahun 2025), mengindikasikan kecukupan pangan dasar warga terkendali secara mantap.
+                            </p>
+                          </div>
+                        </div>
+                      )}
                     </div>
 
                     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 print:grid-cols-12 print:gap-4">
@@ -2057,18 +2195,60 @@ export default function DashboardPage() {
                              <div className="flex items-center gap-2 min-w-0">
                                <div className="w-1.5 h-4 bg-emerald-600 rounded-full shrink-0"></div>
                                <h2 className="text-xs sm:text-base font-black text-emerald-950 tracking-tight leading-snug">
-                                 Chat DKPP - Food Security Intelligence
+                                 Chat PANCI - Food Security Intelligence
                                </h2>
+                               <button
+                                 type="button"
+                                 onClick={() => toggleDesktopInfoPanel('chat_panci')}
+                                 className={`p-1.5 rounded-full transition-all border flex items-center justify-center cursor-pointer shrink-0 ${
+                                   activeDesktopInfoPanel === 'chat_panci'
+                                     ? 'bg-amber-400 text-amber-950 border-amber-500 shadow-sm ring-2 ring-amber-300 scale-105'
+                                     : 'bg-amber-50 hover:bg-amber-100 text-amber-600 border-amber-300 shadow-2xs'
+                                 }`}
+                                 title="Konsep & Metodologi Chat PANCI (Grounded RAG Intelligence)"
+                                 aria-label="Konsep & Metodologi Chat PANCI"
+                               >
+                                 <Lightbulb className="w-3.5 h-3.5 sm:w-4 sm:h-4 fill-amber-400 text-amber-600 lamp-blink-glow" />
+                               </button>
                              </div>
                              <button
                                onClick={() => setCurrentView('ai_intelligence')}
                                className="p-1 px-2.5 rounded-full bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 font-black text-[10px] sm:text-xs flex items-center gap-1 transition-all shadow-2xs cursor-pointer shrink-0 active:scale-95"
-                               title="Buka Tampilan Penuh DSS"
+                               title="Buka Tampilan Penuh Chat PANCI"
                              >
                                <span>Buka DSS</span>
                                <ArrowRight className="w-3.5 h-3.5 text-emerald-600" />
                              </button>
                            </div>
+
+                           {activeDesktopInfoPanel === 'chat_panci' && (
+                             <div className="bg-gradient-to-br from-amber-50 via-yellow-50/80 to-emerald-50 border border-amber-300/80 rounded-2xl p-3 text-slate-800 shadow-sm text-left animate-in fade-in slide-in-from-top-2 duration-200">
+                               <div className="flex items-center justify-between pb-1.5 border-b border-amber-200">
+                                 <span className="text-[11px] font-black uppercase tracking-tight text-amber-950 flex items-center gap-1.5">
+                                   <Lightbulb className="w-3.5 h-3.5 fill-amber-500 text-amber-700 shrink-0" />
+                                   Konsep &amp; Metodologi Chat PANCI (Grounded RAG Intelligence)
+                                 </span>
+                                 <button
+                                   type="button"
+                                   onClick={() => setActiveDesktopInfoPanel(null)}
+                                   className="text-slate-400 hover:text-slate-700 p-0.5 rounded-md hover:bg-black/5 cursor-pointer"
+                                   aria-label="Tutup Info"
+                                 >
+                                   <X className="w-3.5 h-3.5" />
+                                 </button>
+                               </div>
+                               <div className="pt-2 text-xs leading-relaxed text-slate-700 space-y-1.5">
+                                 <p>
+                                   <strong>Metode Retrieval-Augmented Generation (RAG) Terverifikasi:</strong> Chat PANCI menggunakan arsitektur <em>Grounded RAG</em> yang mengikat setiap analisis dan jawaban AI secara ketat pada <strong>Dokumen Pengetahuan Internal (<em>Internal Knowledge Documents</em>)</strong> resmi pemerintah sehingga bebas dari halusinasi.
+                                 </p>
+                                 <p>
+                                   <strong>Basis Dokumen Internal &amp; Sinkronisasi Spasial-Database:</strong>
+                                   <br />• <strong>Dokumen Internal Resmi:</strong> Perda RPJMD Kota Cilegon, Renstra DKPP 2025–2030, Juknis FSVA &amp; SKPG Badan Pangan Nasional, UU No. 18/2012 tentang Pangan, Susenas &amp; DKB BPS, serta Neraca Bahan Makanan (NBM).
+                                   <br />• <strong>Database &amp; GIS Live:</strong> Terhubung otomatis dengan tabel Supabase terbaru (SAGON 3 Pasar, FSVA 43 Kelurahan, SKPG Bulanan, ML Forecasting &amp; EWS) serta poligon GIS sawah baku dan titik kelembagaan tani-nelayan.
+                                 </p>
+                               </div>
+                             </div>
+                           )}
 
                            {/* Interactive GIS Leaflet Map Container */}
                            <div className="w-full flex-1 min-h-[460px] rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-700 shadow-xs relative bg-slate-900">
@@ -2110,7 +2290,46 @@ export default function DashboardPage() {
                         <h2 className="font-extrabold text-slate-800 text-base sm:text-lg uppercase tracking-wide">
                           PANEL HARGA PANGAN STRATEGIS
                         </h2>
+                        <button
+                          type="button"
+                          onClick={() => toggleDesktopInfoPanel('harga')}
+                          className={`p-1.5 rounded-full transition-all border flex items-center justify-center cursor-pointer shrink-0 ${
+                            activeDesktopInfoPanel === 'harga'
+                              ? 'bg-amber-400 text-amber-950 border-amber-500 shadow-sm ring-2 ring-amber-300 scale-105'
+                              : 'bg-amber-50 hover:bg-amber-100 text-amber-600 border-amber-300 shadow-2xs'
+                          }`}
+                          title="Konsep & Metodologi SAGON (Harga Pangan Strategis)"
+                          aria-label="Konsep & Metodologi SAGON"
+                        >
+                          <Lightbulb className="w-4 h-4 fill-amber-400 text-amber-600 lamp-blink-glow" />
+                        </button>
                       </div>
+                      {activeDesktopInfoPanel === 'harga' && (
+                        <div className="mt-2.5 bg-gradient-to-br from-amber-50 via-yellow-50/80 to-emerald-50 border border-amber-300/80 rounded-2xl p-3.5 text-slate-800 shadow-sm text-left animate-in fade-in slide-in-from-top-2 duration-200 max-w-3xl">
+                          <div className="flex items-center justify-between pb-1.5 border-b border-amber-200">
+                            <span className="text-xs font-black uppercase tracking-tight text-amber-950 flex items-center gap-1.5">
+                              <Lightbulb className="w-4 h-4 fill-amber-500 text-amber-700 shrink-0" />
+                              Konsep &amp; Metodologi SAGON (Harga Pasar Strategis)
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setActiveDesktopInfoPanel(null)}
+                              className="text-slate-400 hover:text-slate-700 p-0.5 rounded-md hover:bg-black/5 cursor-pointer"
+                              aria-label="Tutup Info"
+                            >
+                              <X className="w-4 h-4" />
+                            </button>
+                          </div>
+                          <div className="pt-2 text-xs leading-relaxed text-slate-700 space-y-1.5">
+                            <p>
+                              <strong>Sistem Informasi Harga Pangan Harian (SAGON):</strong> Mengagregasi data harga konsumen 13 komoditas pangan strategis secara harian langsung dari 3 pasar tradisional utama Kota Cilegon (Pasar Kranggot, Pasar Blok F, dan Pasar Baru Merak).
+                            </p>
+                            <p>
+                              <strong>Ambang Batas Status YoY &amp; Volatilitas (CV):</strong> Aman/Stabil (pergerakan terkendali, CV ≤ 5%), Naik (kenaikan moderat ≤ 5% YoY), dan Waspada (kenaikan &gt; 5% YoY atau CV &gt; 10% sebagai pemicu stabilisasi pasokan DKPP).
+                            </p>
+                          </div>
+                        </div>
+                      )}
                     </div>
                     <HargaPanel 
                       hargaData={hargaData} 
@@ -2143,7 +2362,46 @@ export default function DashboardPage() {
                         <h2 className="font-extrabold text-slate-800 text-base sm:text-lg uppercase tracking-wide">
                           PETA TEMATIK FSVA & SKPG
                         </h2>
+                        <button
+                          type="button"
+                          onClick={() => toggleDesktopInfoPanel('peta')}
+                          className={`p-1.5 rounded-full transition-all border flex items-center justify-center cursor-pointer shrink-0 ${
+                            activeDesktopInfoPanel === 'peta'
+                              ? 'bg-amber-400 text-amber-950 border-amber-500 shadow-sm ring-2 ring-amber-300 scale-105'
+                              : 'bg-amber-50 hover:bg-amber-100 text-amber-600 border-amber-300 shadow-2xs'
+                          }`}
+                          title="Konsep & Metodologi Peta Tematik FSVA, SKPG & Metode Borda"
+                          aria-label="Konsep & Metodologi Peta Tematik"
+                        >
+                          <Lightbulb className="w-4 h-4 fill-amber-400 text-amber-600 lamp-blink-glow" />
+                        </button>
                       </div>
+                      {activeDesktopInfoPanel === 'peta' && (
+                        <div className="mt-2.5 bg-gradient-to-br from-amber-50 via-yellow-50/80 to-emerald-50 border border-amber-300/80 rounded-2xl p-3.5 text-slate-800 shadow-sm text-left animate-in fade-in slide-in-from-top-2 duration-200 max-w-3xl">
+                          <div className="flex items-center justify-between pb-1.5 border-b border-amber-200">
+                            <span className="text-xs font-black uppercase tracking-tight text-amber-950 flex items-center gap-1.5">
+                              <Lightbulb className="w-4 h-4 fill-amber-500 text-amber-700 shrink-0" />
+                              Konsep &amp; Metodologi Peta Tematik FSVA, SKPG &amp; Borda (43 Kelurahan)
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setActiveDesktopInfoPanel(null)}
+                              className="text-slate-400 hover:text-slate-700 p-0.5 rounded-md hover:bg-black/5 cursor-pointer"
+                              aria-label="Tutup Info"
+                            >
+                              <X className="w-4 h-4" />
+                            </button>
+                          </div>
+                          <div className="pt-2 text-xs leading-relaxed text-slate-700 space-y-1.5">
+                            <p>
+                              <strong>FSVA (Food Security and Vulnerability Atlas):</strong> Pemetaan kerentanan pangan struktural 43 kelurahan (Prioritas 1–3: fokus utama intervensi; Prioritas 4–6: tahan pangan).
+                            </p>
+                            <p>
+                              <strong>SKPG Bulanan &amp; Metode Borda:</strong> Memadukan surveilans bulanan gizi balita &amp; akses pangan (Aman, Waspada, Rentan) dengan pemeringkatan multi-kriteria Metode Borda (Desil 1–10) untuk penentuan lokus prioritas secara objektif.
+                            </p>
+                          </div>
+                        </div>
+                      )}
                     </div>
 
                     <div className="flex-1 relative rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 min-h-[500px]">
@@ -2735,6 +2993,10 @@ export default function DashboardPage() {
 
               {currentView === 'tentang' && (
                 <TentangAplikasi onBack={() => setCurrentView('beranda')} />
+              )}
+
+              {currentView === 'glosarium' && (
+                <GlosariumView onBack={() => setCurrentView('beranda')} />
               )}
 
               {isDesktopViewport && currentView === 'ai_intelligence' && (

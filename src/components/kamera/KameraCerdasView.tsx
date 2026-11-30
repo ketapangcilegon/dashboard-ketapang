@@ -905,7 +905,7 @@ export default function KameraCerdasView({
                 title="Penjelasan Konsep Crowdsourcing Geospasial"
                 aria-label="Konsep Crowdsourcing Pasokan"
               >
-                <Lightbulb className="w-3.5 h-3.5 fill-amber-400 text-amber-600" />
+                <Lightbulb className="w-3.5 h-3.5 fill-amber-400 text-amber-600 lamp-blink-glow" />
               </button>
 
               {/* Dropdown Kecamatan (tab Pin) - di sebelah ikon lampu kuning */}

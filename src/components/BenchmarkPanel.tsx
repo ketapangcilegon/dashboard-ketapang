@@ -256,7 +256,7 @@ export default function BenchmarkPanel({
           className="p-1 px-2.5 rounded-full bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 font-black text-[10px] sm:text-xs flex items-center gap-1 transition-all shadow-2xs cursor-pointer shrink-0 active:scale-95"
           title="Lihat Catatan Analisis Capaian"
         >
-          <Lightbulb className="w-3.5 h-3.5 text-amber-500 fill-amber-400" />
+          <Lightbulb className="w-3.5 h-3.5 text-amber-500 fill-amber-400 lamp-blink-glow" />
           <span>Catatan</span>
         </button>
       </div>
@@ -338,7 +338,7 @@ export default function BenchmarkPanel({
                 className="p-1 px-2 rounded-lg bg-amber-100/90 hover:bg-amber-200 text-amber-800 font-bold text-[10px] transition-all cursor-pointer flex items-center gap-1 shrink-0 active:scale-95"
                 title="Lihat Catatan Analisis"
               >
-                <Lightbulb className="w-3.5 h-3.5 text-amber-500 fill-amber-400" />
+                <Lightbulb className="w-3.5 h-3.5 text-amber-500 fill-amber-400 lamp-blink-glow" />
                 <span>Catatan</span>
               </button>
               <button 

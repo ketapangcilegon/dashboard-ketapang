@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from 'react';
-import { Home, Layers, PieChart, ExternalLink, Database, Info, Download, Leaf, ChevronsLeft, ChevronsRight, ChevronDown, ChevronRight, Sparkles, Camera, Lock } from 'lucide-react';
+import { Home, BookOpen, Layers, PieChart, ExternalLink, Database, Info, Leaf, ChevronsLeft, ChevronsRight, ChevronDown, ChevronRight, Sparkles, Camera, Lock } from 'lucide-react';
 import { useFeatureAccess } from '@/lib/useFeatureAccess';
 
 interface SidebarProps {
@@ -70,6 +70,7 @@ export default function Sidebar({
     { label: 'Analisis SKPG', view: 'analisis_skpg' },
     { label: 'Kalender SKPG', view: 'kalender_skpg' },
     { label: 'Peta Pasokan Beras', view: 'peta_pasokan' },
+    { label: 'Analisis Rantai Pasok Beras', view: 'rantai_pasok' },
     { label: 'Grafik Radar Ketahanan Pangan Kelurahan', view: 'radar_kelurahan' }
   ];
 
@@ -130,6 +131,23 @@ export default function Sidebar({
             <Home className="w-4 h-4 text-emerald-400 shrink-0" />
             {!isCollapsed && (
               <span className="text-xs font-black tracking-wider uppercase text-left whitespace-normal break-words">BERANDA</span>
+            )}
+          </a>
+
+          {/* 2. GLOSARIUM & TERMINOLOGI (Tepat di bawah Beranda) */}
+          <a
+            href="/?view=glosarium"
+            onClick={(e) => handleNavClick(e, 'glosarium')}
+            className={`flex items-center gap-3 px-3 py-2 rounded-lg transition-all text-slate-200 hover:text-white hover:bg-white/10 text-left ${
+              currentView === 'glosarium' ? 'bg-emerald-800/80 text-white font-extrabold shadow-sm' : ''
+            } ${isCollapsed ? 'justify-center px-0' : ''}`}
+            title={isCollapsed ? "GLOSARIUM & TERMINOLOGI" : undefined}
+          >
+            <BookOpen className="w-4 h-4 text-emerald-400 shrink-0" />
+            {!isCollapsed && (
+              <span className="text-xs font-black tracking-wider uppercase text-left whitespace-normal break-words leading-tight">
+                GLOSARIUM &amp; TERMINOLOGI
+              </span>
             )}
           </a>
 
@@ -338,7 +356,7 @@ export default function Sidebar({
       </div>
 
       <div className="mt-6 space-y-3 px-3 text-left">
-        {/* Disclaimer & Unduh Laporan */}
+        {/* Disclaimer */}
         {!isCollapsed && (
           <div className="text-[9px] text-slate-200/90 leading-normal font-medium bg-emerald-950/40 p-3 rounded-xl border border-emerald-500/40 animate-in fade-in duration-300 text-left">
             <p className="text-left">
@@ -347,17 +365,6 @@ export default function Sidebar({
             </p>
           </div>
         )}
-
-        <button 
-          onClick={() => typeof window !== 'undefined' && window.print()}
-          className={`w-full py-2.5 rounded-lg border border-emerald-500/50 hover:border-emerald-400 text-white text-xs font-black tracking-wider uppercase flex items-center justify-center gap-2 hover:bg-emerald-700/30 hover:text-emerald-300 transition-all cursor-pointer active:scale-95 shadow-sm ${
-            isCollapsed ? 'px-0 w-10 h-10' : 'px-4'
-          }`}
-          title={isCollapsed ? "Unduh Laporan" : undefined}
-        >
-          <Download className="w-3.5 h-3.5 shrink-0" /> 
-          {!isCollapsed && <span>Unduh Laporan</span>}
-        </button>
       </div>
     </div>
   );

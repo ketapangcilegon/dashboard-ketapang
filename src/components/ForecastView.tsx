@@ -464,10 +464,27 @@ export default function ForecastView({ onBack, livePrices }: ForecastViewProps) 
         <div className="lg:col-span-3 bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col h-full">
           {/* Header Forecast Table (Sage Green #9DC183) - Sticky on mobile so it stays docked like Capture 2 */}
           <div className="p-3 px-4 sm:p-3.5 sm:px-5 bg-[#9DC183] border-b border-[#8eb574] rounded-t-2xl flex justify-between items-center flex-wrap gap-2 text-white sticky -top-4 sm:static z-20 shadow-sm">
-            <h3 className="font-extrabold text-xs uppercase tracking-wider text-white flex items-center gap-2 drop-shadow-sm">
-              <Sparkles className="w-4 h-4 text-white" />
-              Forecast Table
-            </h3>
+            <div className="flex items-center gap-2">
+              <h3 className="font-extrabold text-xs uppercase tracking-wider text-white flex items-center gap-2 drop-shadow-sm">
+                <Sparkles className="w-4 h-4 text-white" />
+                Forecast Table
+              </h3>
+              <button
+                type="button"
+                onClick={() =>
+                  setActiveTooltip({
+                    title: 'Metodologi Machine Learning 3 Model (Champion-Challenger)',
+                    content:
+                      '3 Arsitektur Model Machine Learning: Sistem secara independen melatih dan menguji 3 arsitektur model pada data deret waktu harga setiap komoditas:\n\n• OLS (Ordinary Least Squares): Regresi time-series klasik dengan dekomposisi musiman serta kovariat makroekonomi inflasi.\n• GBDT (Gradient Boosted Decision Trees): Model pohon ensemble adaptif yang menangkap interaksi non-linear dan shock harga eksternal.\n• Random Forest: Model pohon ensemble berbasis bootstrap agregasi yang andal mereduksi variansi dan menjaga stabilitas proyeksi.\n\nSkema Champion-Challenger: Ketiga model diadu secara back-testing pada data historis aktual. Model dengan nilai MAPE (Mean Absolute Percentage Error) terkecil otomatis dipilih sebagai Champion (pemenang) yang angka proyeksinya (+1 dan +3 bulan) disajikan di dashboard ini.',
+                  })
+                }
+                className="w-7 h-7 rounded-full bg-white/20 hover:bg-white/30 border border-white/30 flex items-center justify-center cursor-pointer transition-all shrink-0"
+                title="Metodologi Machine Learning 3 Model (Champion-Challenger)"
+                aria-label="Metodologi Machine Learning 3 Model (Champion-Challenger)"
+              >
+                <Lightbulb className="w-3.5 h-3.5 fill-amber-300 text-amber-300 lamp-blink-glow" />
+              </button>
+            </div>
             
             {/* Tombol Latih Ulang & Update EWS: Hijau muda terang, teks gelap jelas, tanpa teks 'tamu' */}
             <button
@@ -527,7 +544,7 @@ export default function ForecastView({ onBack, livePrices }: ForecastViewProps) 
                           className="text-amber-500 hover:text-amber-600 transition-all transform hover:scale-110 active:scale-95 cursor-pointer mt-0.5"
                           title="Penjelasan Arah Tren +1 Bulan"
                         >
-                          <Lightbulb className="w-3 h-3" />
+                          <Lightbulb className="w-3 h-3 lamp-blink-glow" />
                         </button>
                       </div>
                     </th>
@@ -545,7 +562,7 @@ export default function ForecastView({ onBack, livePrices }: ForecastViewProps) 
                           className="text-amber-500 hover:text-amber-600 transition-all transform hover:scale-110 active:scale-95 cursor-pointer mt-0.5"
                           title="Penjelasan Arah Tren +3 Bulan"
                         >
-                          <Lightbulb className="w-3 h-3" />
+                          <Lightbulb className="w-3 h-3 lamp-blink-glow" />
                         </button>
                       </div>
                     </th>
@@ -563,7 +580,7 @@ export default function ForecastView({ onBack, livePrices }: ForecastViewProps) 
                           className="text-amber-500 hover:text-amber-600 transition-all transform hover:scale-110 active:scale-95 cursor-pointer mt-0.5"
                           title="Penjelasan Koefisien Variasi (CV)"
                         >
-                          <Lightbulb className="w-3 h-3" />
+                          <Lightbulb className="w-3 h-3 lamp-blink-glow" />
                         </button>
                       </div>
                     </th>
@@ -581,7 +598,7 @@ export default function ForecastView({ onBack, livePrices }: ForecastViewProps) 
                           className="text-amber-500 hover:text-amber-600 transition-all transform hover:scale-110 active:scale-95 cursor-pointer mt-0.5"
                           title="Penjelasan Perubahan YoY"
                         >
-                          <Lightbulb className="w-3 h-3" />
+                          <Lightbulb className="w-3 h-3 lamp-blink-glow" />
                         </button>
                       </div>
                     </th>
@@ -596,7 +613,7 @@ export default function ForecastView({ onBack, livePrices }: ForecastViewProps) 
                           className="text-amber-500 hover:text-amber-600 transition-all transform hover:scale-110 active:scale-95 cursor-pointer mt-0.5"
                           title="Penjelasan Akurasi Model"
                         >
-                          <Lightbulb className="w-3 h-3" />
+                          <Lightbulb className="w-3 h-3 lamp-blink-glow" />
                         </button>
                       </div>
                     </th>
@@ -614,7 +631,7 @@ export default function ForecastView({ onBack, livePrices }: ForecastViewProps) 
                           className="text-amber-500 hover:text-amber-600 transition-all transform hover:scale-110 active:scale-95 cursor-pointer mt-0.5"
                           title="Penjelasan Status Komposit (4 Dimensi)"
                         >
-                          <Lightbulb className="w-3 h-3" />
+                          <Lightbulb className="w-3 h-3 lamp-blink-glow" />
                         </button>
                       </div>
                     </th>

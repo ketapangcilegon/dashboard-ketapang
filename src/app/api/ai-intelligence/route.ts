@@ -11,6 +11,14 @@ import { getAllKwtPins, buildKwtPromptContext } from '@/lib/kwt/data';
 import { getFSVACategory } from '@/lib/ikpg';
 import { getKecamatanByKelurahan, normalizeKelurahanName, ALL_KEL } from '@/lib/wilayah';
 import {
+  KONVERSI_GKG_KE_BERAS_PCT,
+  KONVERSI_GKG_KE_BERAS_FACTOR,
+  BASELINE_TABEL_6_KECAMATAN,
+  BASELINE_TABEL_7_TAHUNAN,
+  BASELINE_NERACA_KELURAHAN_2025,
+  hitungNeracaPasokanBeras,
+} from '@/lib/neraca-beras';
+import {
   getLiveSagonPanelData,
   getLiveForecastTableData,
   getLiveIkpPouData,
@@ -245,7 +253,7 @@ function cleanResponseText(text: string): string {
     .replace(/\$([^\$\n]+)\$/g, '$1')
     .replace(/(?:^|\n)\s*[•\-\*]\s*\n+\s*/g, '\n• ')
     .replace(/(\|[^\n]+\|)\n\s*\n+(?=\|[^\n]+\|)/g, '$1\n')
-    .replace(/\[(WILAYAH|KECAMATAN|KELURAHAN):([^\]]+)\]/g, (_match, _type, name) => `**${name.trim()}**`)
+    .replace(/\[(WILAYAH|KECAMATAN|KELURAHAN|PASAR):([^\]]+)\]/g, (_match, _type, name) => `**${name.trim()}**`)
     .replace(/#{5,}\s*/g, '#### ')
     .trim();
 }
@@ -264,17 +272,31 @@ function extractWilayahHighlights(text: string): string[] {
 // ─── Ambil Cache SP (Tanpa blob foto base64) ────────────────────────────────
 async function getSpContextData(): Promise<Record<string, unknown>> {
   try {
-    const { data } = await supabase
-      .from('sp_cache_data')
-      .select('tabel_sumber, data, fetched_at')
-      .neq('tabel_sumber', 'kamera_cerdas_observasi');
+    const [spRes, prodBerasRes] = await Promise.all([
+      supabase
+        .from('sp_cache_data')
+        .select('tabel_sumber, data, fetched_at')
+        .neq('tabel_sumber', 'kamera_cerdas_observasi'),
+      supabase
+        .from('produksi_beras_data')
+        .select('tahun, produksi_gkg, konversi, produksi_beras')
+        .order('tahun', { ascending: true }),
+    ]);
 
     const ctx: Record<string, unknown> = {};
-    for (const row of data || []) {
+    for (const row of spRes.data || []) {
       ctx[row.tabel_sumber] = {
         data: row.data,
         fetched_at: row.fetched_at,
         age_minutes: Math.round((Date.now() - new Date(row.fetched_at).getTime()) / 60000),
+      };
+    }
+
+    if (prodBerasRes.data && prodBerasRes.data.length > 0) {
+      ctx['produksi_beras_data'] = {
+        data: prodBerasRes.data,
+        fetched_at: new Date().toISOString(),
+        age_minutes: 0,
       };
     }
 
@@ -875,44 +897,114 @@ async function getPerikananContext(): Promise<string> {
 function buildAgricultureAndNeracaContext(ctx: Record<string, unknown>, includeDetailedKelurahan: boolean): string {
   const lines: string[] = [];
 
-  lines.push('=== DATA LAHAN BAKU SAWAH (LBS GIS), PRODUKSI TANAMAN PANGAN, AGROKLIMAT ECMWF & NERACA PANGAN ===');
+  // Baca live dari Supabase (`produksi_beras_data`, `produksi_padi_kecamatan`, `neraca_beras_kelurahan`)
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const tabel6Cache = (ctx['produksi_padi_kecamatan'] as any)?.data;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const neracaKelCache = (ctx['neraca_beras_kelurahan'] as any)?.data;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const prodBerasRows = (ctx['produksi_beras_data'] as any)?.data;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const kameraRaw = (ctx['kamera_cerdas_observasi'] as any)?.data;
+
+  const faktorPct: number =
+    Number(tabel6Cache?.faktor_konversi_persen) ||
+    Number(neracaKelCache?.faktor_konversi_gkg_ke_beras_persen) ||
+    KONVERSI_GKG_KE_BERAS_PCT;
+  const faktor = faktorPct / 100;
+
+  const tabel7Rows: Array<{ tahun: number; produksi_gkg: number; konversi: number; produksi_beras: number }> =
+    Array.isArray(prodBerasRows) && prodBerasRows.length > 0
+      ? prodBerasRows.map((r: Record<string, unknown>) => ({
+          tahun: Number(r.tahun),
+          produksi_gkg: Number(r.produksi_gkg),
+          konversi: Number(r.konversi) || faktorPct,
+          produksi_beras: Number(r.produksi_beras) || Math.round(Number(r.produksi_gkg) * faktor * 100) / 100,
+        }))
+      : BASELINE_TABEL_7_TAHUNAN;
+
+  const perKecamatanRows = Array.isArray(tabel6Cache?.per_kecamatan) && tabel6Cache.per_kecamatan.length > 0
+    ? tabel6Cache.per_kecamatan
+    : BASELINE_TABEL_6_KECAMATAN;
+
+  const kelurahanNeracaRows = Array.isArray(neracaKelCache?.kelurahan) && neracaKelCache.kelurahan.length > 0
+    ? neracaKelCache.kelurahan
+    : BASELINE_NERACA_KELURAHAN_2025;
+
+  const totalPenduduk2025 =
+    Number(neracaKelCache?.total_penduduk_kota) ||
+    kelurahanNeracaRows.reduce((s: number, r: Record<string, unknown>) => s + (Number(r.jumlah_penduduk) || 0), 0) ||
+    485768;
+  const konsumsiGramHari = Number(neracaKelCache?.konsumsi_gram_per_kapita_hari) || 192.14;
+  const konsumsiKgTahun = Math.round(((konsumsiGramHari * 365) / 1000) * 100) / 100;
+  const totalKebutuhanKotaTon =
+    Math.round(((totalPenduduk2025 * konsumsiGramHari * 365) / 1_000_000) * 100) / 100;
+
+  const neracaKotaAktif = hitungNeracaPasokanBeras({
+    observasiList: Array.isArray(kameraRaw) ? kameraRaw : SEED_OBSERVASI_DATA,
+    selectedKec: 'semua',
+  });
+
+  lines.push('=== DATA LAHAN BAKU SAWAH (LBS GIS), TABEL 6 & 7 PRODUKSI PADI/BERAS (LIVE SUPABASE) & NERACA BERAS 2025 ===');
   lines.push('• Total Luas Lahan Baku Sawah (LBS): 1.151,97 Ha terbagi dalam 407 Petak Poligon GIS');
   lines.push('• Sebaran LBS per Kecamatan: Ciwandan 266,41 Ha (95 petak) | Jombang 229,40 Ha (41 petak) | Purwakarta 201,36 Ha | Cibeber 181,16 Ha (78 petak) | Citangkil 132,65 Ha (92 petak) | Gerogol 99,00 Ha (22 petak) | Cilegon 28,38 Ha (28 petak) | Pulomerak 13,60 Ha');
-  lines.push('• Penduduk Kota Cilegon (DKB 2025): 480.378 Jiwa (Proyeksi 2026 @ +1,30%/thn: 486.623 Jiwa)');
-  lines.push('• Time-Series Produksi Padi Sawah Cilegon (GKG):');
-  lines.push('  - 2017: Panen 2.397 Ha | 15.190 Ton GKG (63,4 Ku/Ha - Puncak Historis)');
-  lines.push('  - 2021: Panen 2.039 Ha | 11.687 Ton GKG (57,3 Ku/Ha)');
-  lines.push('  - 2022: Panen 1.927 Ha | 11.401 Ton GKG (59,2 Ku/Ha)');
-  lines.push('  - 2023: Panen 1.726 Ha | 9.852 Ton GKG (57,1 Ku/Ha - Dampak El Niño)');
-  lines.push('  - 2024: Panen 1.808 Ha | 10.461 Ton GKG (57,8 Ku/Ha)');
-  lines.push('  - 2025: Panen 2.428,32 Ha | 13.772,30 Ton GKG (56,72 Ku/Ha - Pemulihan IP Panen)');
-  lines.push('• Palawija & Buffer Karbohidrat Lokal (2025): Ubi Kayu/Singkong 2.007,60 Ton dari 167,3 Ha (Kemandirian 96,97% hampir swasembada!) | Ubi Jalar 4.415,10 Ton (Surplus) | Kacang Tanah 928,20 Ton | Jagung 143,56 Ton.');
+  lines.push(`• Jumlah Penduduk Kota Cilegon Tahun 2025 (Data Resmi 43 Kelurahan): ${totalPenduduk2025.toLocaleString('id-ID')} Jiwa`);
+  lines.push(`• Konsumsi Beras per Kapita Tahun 2025: ${konsumsiGramHari.toLocaleString('id-ID')} gram/kapita/hari = ${konsumsiKgTahun.toLocaleString('id-ID')} kg/kapita/tahun`);
+  lines.push(`• Total Kebutuhan Konsumsi Beras Kota Cilegon Tahun 2025: ${totalKebutuhanKotaTon.toLocaleString('id-ID')} Ton/Tahun`);
+
+  lines.push(`\n• TABEL 7 RESMI (LIVE SUPABASE produksi_beras_data) — KONVERSI PRODUKSI GKG MENJADI BERAS (FAKTOR KONVERSI RESMI: ${faktorPct.toLocaleString('id-ID')}%):`);
+  for (const row of tabel7Rows) {
+    lines.push(
+      `  - Tahun ${row.tahun}: Produksi GKG = ${Number(row.produksi_gkg).toLocaleString('id-ID')} Ton → Produksi Beras Bersih (@ ${Number(row.konversi || faktorPct).toLocaleString('id-ID')}%) = ${Number(row.produksi_beras).toLocaleString('id-ID')} Ton`
+    );
+  }
+
+  lines.push(`\n• TABEL 6 RESMI (LIVE SUPABASE sp_cache_data.produksi_padi_kecamatan) — PRODUKSI PADI SAWAH PER KECAMATAN 2021–2025 (TON GKG & BERAS @ ${faktorPct.toLocaleString('id-ID')}%):`);
+  for (const kec of perKecamatanRows) {
+    const sStr = (kec.series || [])
+      .map(
+        (pt: { tahun: number; produksi_gkg_ton: number; produksi_beras_ton?: number }) =>
+          `${pt.tahun}: ${Number(pt.produksi_gkg_ton).toLocaleString('id-ID')} T GKG (${Number(pt.produksi_beras_ton ?? Math.round(pt.produksi_gkg_ton * faktor * 100) / 100).toLocaleString('id-ID')} T Beras)`
+      )
+      .join(' | ');
+    lines.push(`  - Kec. ${kec.kecamatan}: ${sStr}`);
+  }
+
+  lines.push('\n• NERACA RANTAI PASOK & KESEIMBANGAN BERAS KOTA CILEGON (LIVE PANEL AGREGASI AI VISION):');
+  lines.push(`  - Kebutuhan Beras Kota Cilegon: ${neracaKotaAktif.konsumsi.kebutuhanTonTahun.toLocaleString('id-ID')} Ton/Tahun (${neracaKotaAktif.konsumsi.penduduk.toLocaleString('id-ID')} jiwa × ${neracaKotaAktif.konsumsi.gramPerKapitaHari.toLocaleString('id-ID')} g/hari)`);
+  lines.push(`  - Produksi Beras Lokal (${neracaKotaAktif.produksiLokal.tahunProduksi}): ${neracaKotaAktif.produksiLokal.berasTon.toLocaleString('id-ID')} Ton/Tahun (${neracaKotaAktif.produksiLokal.persenKebutuhan.toLocaleString('id-ID')}% dari kebutuhan; dari ${neracaKotaAktif.produksiLokal.gkgTon.toLocaleString('id-ID')} Ton GKG × ${faktorPct.toLocaleString('id-ID')}%)`);
+  lines.push(`  - Pasokan Beras Masuk dari Luar Daerah Terdata (${neracaKotaAktif.pasokanLuar.jumlahPemasok} titik toko/gudang): ${neracaKotaAktif.pasokanLuar.estimasiTahunanTon.toLocaleString('id-ID')} Ton/Tahun (${neracaKotaAktif.pasokanLuar.persenKebutuhan.toLocaleString('id-ID')}% dari kebutuhan; stok sesaat kamera: ${neracaKotaAktif.pasokanLuar.stokSesaatTon.toLocaleString('id-ID')} Ton; daerah asal: ${neracaKotaAktif.pasokanLuar.asalDaerahBreakdown.map((a) => `${a.asal} [${a.jumlahTitik} titik: ${a.tahunanTon.toLocaleString('id-ID')} T/Thn]`).join(', ')})`);
+  lines.push(`  - Total Pasokan Beras Terdata/Terpetakan: ${neracaKotaAktif.keseimbangan.totalTerdataTon.toLocaleString('id-ID')} Ton/Tahun (${neracaKotaAktif.keseimbangan.cakupanRawPct.toLocaleString('id-ID')}% dari kebutuhan) | Kebutuhan Belum Tercakup Pasokan Terdata: ${neracaKotaAktif.keseimbangan.belumTercakupTon.toLocaleString('id-ID')} Ton/Tahun (${neracaKotaAktif.keseimbangan.belumTercakupBarPct.toLocaleString('id-ID')}% — merupakan saluran ritel/pasar yang belum terdata di sistem, BUKAN kelangkaan fisik beras di pasar).`);
+
+  lines.push('\n• Palawija & Buffer Karbohidrat Lokal (2025): Ubi Kayu/Singkong 2.007,60 Ton dari 167,3 Ha (Kemandirian 96,97% hampir swasembada!) | Ubi Jalar 4.415,10 Ton (Surplus) | Kacang Tanah 928,20 Ton | Jagung 143,56 Ton.');
   lines.push('• Telemetri Lengas Tanah Satelit ECMWF ERA5-Land (407 Petak Sawah, Resolusi Mikro 10x10m):');
   lines.push('  - Kedalaman Lapisan Permukaan (0–7 cm): rata-rata 0,22–0,30 m³/m³ | Zona Perakaran (7–28 cm): 0,24–0,34 m³/m³ | ET0: 3,8–4,5 mm/hari.');
   lines.push('  - Klasifikasi: > 0,32 m³/m³ [Jenuh/Biru] | 0,24–0,32 m³/m³ [Optimal Kapasitas Lapang/Hijau] | 0,18–0,24 m³/m³ [Waspada/Kuning] | < 0,18 m³/m³ [Defisit Kritis/Merah - Pompanisasi Darurat].');
-  lines.push('• Neraca Konsumsi Susenas 2023 vs Produksi Lokal (Basis 480.378 Jiwa):');
-  lines.push('  - BERAS: Konsumsi 1.296,52 g/pekan = 185,22 g/hari = 67,60 kg/kap/thn -> Kebutuhan Kota 32.475,55 Ton/thn (88,97 Ton/hari). Produksi lokal 13.772,30 Ton GKG × rendemen 64,02% = 8.816,83 Ton beras -> Kemandirian Lokal 27,15%, Pasokan Luar Daerah 23.658,72 Ton (72,85%).');
+  lines.push('• Neraca Komoditas Strategis Lainnya (Non-Beras):');
   lines.push('  - IKAN LAUT: Konsumsi 13,24 kg/kap/thn (6.229,82 Ton/thn) vs Produksi Tangkap 238,86 Ton (~3,8%).');
   lines.push('  - IKAN AIR TAWAR: Konsumsi 9,91 kg/kap/thn (4.660,10 Ton/thn) vs Produksi Budidaya 361,46 Ton (~7,8%).');
   lines.push('  - DAGING AYAM RAS: 8,01 kg/kap/thn (3.765,95 Ton/thn) | DAGING SAPI: 0,67 kg/kap/thn (313,54 Ton/thn) | TELUR AYAM: 6,05 kg/kap/thn (2.846 Ton/thn) | MINYAK GORENG: 11,47 L/kap/thn | GULA PASIR: 6,88 kg/kap/thn | CABAI: 2,60 kg/kap/thn (1.249 Ton) | BAWANG MERAH: 2,41 kg/kap/thn (1.158 Ton).');
   lines.push('• Rekap Arsip Sasaran 3.949 KK ("Data petani nelayan 3949 KK 2020.xlsx"): Petani 1.759 KK | Nelayan 297 KK | Pembudidaya Ikan 62 KK | Peternak 15 KK (Terbanyak di Kel. Kotasari Kec. Grogol 8 KK, Gerem 3 KK, Grogol 3 KK, Lebak Denok 1 KK).');
 
   if (includeDetailedKelurahan) {
-    lines.push('\n• RINCIAN LUAS SAWAH BAKU & PENDUDUK 43 KELURAHAN:');
-    for (const [kelName, d] of Object.entries(BASELINE_KELURAHAN_DATA)) {
-      const sawah = KELURAHAN_SAWAH[kelName] ?? d.luasSawahHa ?? 0;
-      lines.push(`  - Kel. ${kelName} (Kec. ${d.kecamatan}): Sawah ${sawah} Ha | Penduduk ${(d.penduduk || 0).toLocaleString('id-ID')} jiwa`);
+    lines.push('\n• RINCIAN NERACA BERAS, PRODUKSI LOKAL, LUAS SAWAH & PENDUDUK 43 KELURAHAN TAHUN 2025 (LIVE SUPABASE):');
+    for (const kr of kelurahanNeracaRows) {
+      const kelName = normalizeKelurahanName(String(kr.kelurahan || ''));
+      const kecName = String(kr.kecamatan || getKecamatanByKelurahan(kelName));
+      const pop = Number(kr.jumlah_penduduk) || 0;
+      const gHari = Number(kr.konsumsi_gram_per_kapita_hari) || konsumsiGramHari;
+      const kebTon =
+        Number(kr.kebutuhan_beras_ton) ||
+        Math.round(((pop * gHari * 365) / 1_000_000) * 100) / 100;
+      const prodBeras = Number(kr.produksi_beras_ton) || 0;
+      const prodGkg =
+        Number(kr.produksi_gkg_ton) ||
+        Math.round((prodBeras / KONVERSI_GKG_KE_BERAS_FACTOR) * 100) / 100;
+      const sawah = KELURAHAN_SAWAH[kelName] ?? BASELINE_KELURAHAN_DATA[kelName]?.luasSawahHa ?? 0;
+      lines.push(
+        `  - Kel. ${kelName} (Kec. ${kecName}): Penduduk ${pop.toLocaleString('id-ID')} jiwa | Kebutuhan Beras ${kebTon.toLocaleString('id-ID')} Ton/Thn | Produksi Padi ${prodGkg.toLocaleString('id-ID')} Ton GKG → Beras Lokal ${prodBeras.toLocaleString('id-ID')} Ton/Thn | LBS ${sawah} Ha`
+      );
     }
-  }
-
-  // Ringkasan Kamera Cerdas jika ditanyakan pasokan beras / observasi lapangan
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const kameraRaw = (ctx['kamera_cerdas_observasi'] as any)?.data;
-  if (Array.isArray(kameraRaw) && kameraRaw.length > 0 && includeDetailedKelurahan) {
-    const berasSurveys = kameraRaw.filter((k) => k.mode === 'pasokan_beras');
-    const panganSurveys = kameraRaw.filter((k) => k.mode === 'tanaman_pangan');
-    const totalStokBerasKg = berasSurveys.reduce((acc, curr) => acc + (Number(curr.estimasi_pasokan_kg) || 0), 0);
-    lines.push(`\n• Observasi Lapangan Kamera Cerdas GPS: ${kameraRaw.length} titik (${berasSurveys.length} titik pasokan beras total ${(totalStokBerasKg / 1000).toFixed(2)} Ton; ${panganSurveys.length} titik tanaman pangan lokal).`);
   }
 
   return lines.join('\n');
@@ -997,12 +1089,12 @@ ${bordaList}`;
   if (isAnalyticalOrStrategicQuery(q)) {
     return `### 🔍 Analisis Strategis & Tantangan Ketahanan Pangan Kota Cilegon
 
-Sebagai kota industri, pelabuhan, dan jasa dengan populasi **480.378 jiwa (DKB 2025)**, Kota Cilegon memiliki capaian ketahanan pangan makro yang kuat (**IKP 80,12 — Sangat Tahan**, **PoU 2,78%**), namun menghadapi **4 tantangan struktural utama** yang menjadi fokus intervensi kebijakan DKPP:
+Sebagai kota industri, pelabuhan, dan jasa dengan populasi **485.768 jiwa (Data Resmi 43 Kelurahan 2025)**, Kota Cilegon memiliki capaian ketahanan pangan makro yang kuat (**IKP 80,12 — Sangat Tahan**, **PoU 2,78%**), namun menghadapi **4 tantangan struktural utama** yang menjadi fokus intervensi kebijakan DKPP:
 
 ---
 
 ### 1. Ketergantungan Tinggi pada Pasokan Pangan Luar Daerah (Aspek Kemandirian vs Ketahanan)
-* **Beras:** Produksi padi lokal tahun 2025 mencapai **13.772,30 Ton GKG** (setara **8.816,83 Ton beras bersih** dengan rendemen 64,02%), sedangkan kebutuhan konsumsi aktual masyarakat mencapai **32.475,55 Ton/tahun**. Artinya, **tingkat kemandirian beras lokal baru 27,15%**, dengan **defisit pasokan 23.658,72 Ton/tahun (72,85%)** yang bergantung pada kelancaran distribusi antardaerah (Jawa Barat, Jawa Tengah, Lampung, dan Bulog).
+* **Beras:** Produksi padi lokal tahun 2025 mencapai **13.772,30 Ton GKG** (setara **8.708,23 Ton beras bersih** dengan faktor konversi resmi **63,23%**), sedangkan kebutuhan konsumsi beras masyarakat (**192,14 gram/kapita/hari** = **70,13 kg/kapita/tahun**) mencapai **34.067,45 Ton/tahun**. Artinya, **tingkat kemandirian beras lokal sebesar 25,56%**, sementara sisa kebutuhan dipenuhi melalui jaringan distribusi pasokan antardaerah (Kab. Serang, Jawa Tengah, Jawa Timur, Lampung, dan Bulog).
 * **Protein Perikanan & Hewani:** Kemandirian produksi lokal ikan laut tangkap sekitar **3,8%** (238,86 Ton dari kebutuhan 6.229,82 Ton) dan ikan air tawar budidaya **7,8%** (361,46 Ton dari kebutuhan 4.660,10 Ton).
 * **Hortikultura Volatil (Cabai & Bawang):** Sangat rentan terhadap transmisi inflasi musiman dari daerah sentra produksi ketika terjadi gangguan cuaca.
 
@@ -1495,7 +1587,7 @@ export async function POST(request: Request) {
     const needRenstra = !trivial && isRenstraQuery(activeQuery);
     const needDetailedKelurahan =
       !trivial &&
-      (/kelurahan|kecamatan|sawah|penduduk|kamera cerdas|pasokan beras|peternak|fsva|skpg|stunting|rentan|rawan|prioritas|borda/.test(normMsg) ||
+      (/kelurahan|kecamatan|sawah|penduduk|kamera cerdas|pasokan|beras|gkg|padi|produksi|konsumsi|neraca|kebutuhan|peternak|fsva|skpg|stunting|rentan|rawan|prioritas|borda/.test(normMsg) ||
         Object.keys(KELURAHAN_COORDINATES).some((k) => normMsg.includes(k.toLowerCase())));
 
     const [spCtx, coreDbSnapshot, perikananNarrative, renstraData, matchedChunks] = await Promise.all([
@@ -1571,13 +1663,13 @@ Menanyakan *"bagaimana kondisi ketahanan pangan Cilegon saat ini?"*, *"gambaran 
 ---
 
 ## 🧠 ALGORITMA 7 LANGKAH SINTESIS NERACA & KEMANDIRIAN PANGAN (AKTIFKAN SAAT MEMBAHAS NERACA / KEBUTUHAN KOMODITAS):
-1. **Identifikasi Komoditas & Periode** (misal realisasi 2025 & proyeksi 2026).
-2. **Konsumsi Per Kapita (Susenas 2023)**: \`gram/pekan ÷ 7 = gram/hari\`; \`(gram/hari × 365) ÷ 1.000 = kg/kapita/tahun\`.
-3. **Kebutuhan Total Kota (DKB 2025: 480.378 Jiwa)**: \`Ton/tahun = (480.378 × kg/tahun) ÷ 1.000\`.
-4. **Konversi Produksi Bersih Lokal**: GKG → Beras = **64,02%** | Jagung pipilan = **75%** | Karkas sapi = **50%** | Karkas ayam = **70%**.
-5. **Hitung Tingkat Kemandirian & Defisit**: \`Kemandirian (%) = (Produksi Bersih ÷ Total Konsumsi) × 100%\`; \`Defisit Pasokan Luar = Total Konsumsi − Produksi Bersih\`.
-6. **Proyeksi Tahun Depan**: Pertumbuhan penduduk BPS Cilegon **+1,30%/tahun** (2026 = **486.623 Jiwa**).
-7. **Rekomendasi Intervensi Konkret**: KAD, GPM, CPPD Bulog, intensifikasi LP2B, atau diversifikasi pangan lokal (singkong/sukun/P2L KWT).
+1. **Identifikasi Komoditas & Periode** (misal realisasi resmi 2025 & observasi berjalan).
+2. **Konsumsi Beras Per Kapita Resmi 2025**: **192,14 gram/kapita/hari** = **70,13 kg/kapita/tahun** (\`192,14 × 365 ÷ 1.000\`). Untuk komoditas non-beras gunakan rujukan Susenas.
+3. **Kebutuhan Total Beras Kota Cilegon (Penduduk Resmi 43 Kelurahan 2025: 485.768 Jiwa)**: \`(485.768 × 192,14 × 365) ÷ 1.000.000\` = **34.067,45 Ton/tahun**.
+4. **Konversi Produksi Bersih Lokal Resmi**: GKG → Beras = **63,23%** (Tabel 7 Statistik Pertanian 2025 DKPP Kota Cilegon: 13.772,3 Ton GKG × 63,23% = **8.708,23 Ton Beras**) | Jagung pipilan = **75%** | Karkas sapi = **50%** | Karkas ayam = **70%**.
+5. **Hitung Tingkat Kemandirian & Cakupan Pasokan Terdata**: \`Kemandirian Lokal (%) = (Produksi Beras Lokal ÷ Total Kebutuhan) × 100%\` (**25,56%**); \`Cakupan Terpetakan = (Produksi Lokal + Pasokan Luar Terdata) ÷ Total Kebutuhan\`. Tegaskan bahwa sisa kebutuhan yang belum tercakup pasokan terdata adalah saluran ritel/pasar yang belum terdata di sistem, bukan kelangkaan fisik pangan.
+6. **Rincian Tabel 6 & 7**: Gunakan data Tabel 6 (Produksi Padi Sawah per Kecamatan 2021–2025) dan Tabel 7 (Konversi GKG ke Beras 2021–2025 @ 63,23%) yang tersedia di konteks LIVE SUPABASE.
+7. **Rekomendasi Intervensi Konkret**: KAD, GPM, CPPD Bulog, intensifikasi LP2B, atau diversifikasi pangan lokal (singkong/ubi jalar/sukun/P2L KWT).
 
 ---
 
@@ -1963,7 +2055,7 @@ ${knowledgeNarrative ? `\n${knowledgeNarrative}\n` : ''}`;
       matched_pins: matchedPins.slice(0, 84),
       map_action: mapAction,
       sources,
-      source_tables: ['ikp_data', 'pou_data', 'fsva_matang', 'gizi_balita_skpg_kelurahan', 'harga_sagon_harian'],
+      source_tables: ['ikp_data', 'pou_data', 'fsva_matang', 'gizi_balita_skpg_kelurahan', 'harga_sagon_harian', 'produksi_beras_data', 'sp_cache_data'],
       referenced_docs: referencedDocs,
       model: usedModel,
     });

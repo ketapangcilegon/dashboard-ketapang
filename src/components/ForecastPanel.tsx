@@ -16,7 +16,8 @@ import {
   Lightbulb,
   CheckCircle2,
   Layers,
-  ShieldAlert
+  ShieldAlert,
+  X
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import * as XLSX from 'xlsx';
@@ -375,18 +376,56 @@ export default function ForecastPanel({ livePrices, onSwitchView }: ForecastPane
                     PERAMALAN HARGA PANGAN (ML FORECASTING)
                   </h3>
                   <button
+                    type="button"
                     onClick={() => setShowForecastInfo(!showForecastInfo)}
-                    className="p-1 hover:bg-amber-100/50 rounded-full transition-colors cursor-pointer text-amber-500 hover:text-amber-600 focus:outline-none shrink-0"
-                    title="Info Model"
+                    className={`p-1.5 rounded-full transition-all border flex items-center justify-center cursor-pointer shrink-0 ${
+                      showForecastInfo
+                        ? 'bg-amber-400 text-amber-950 border-amber-500 shadow-sm ring-2 ring-amber-300 scale-105'
+                        : 'bg-amber-50 hover:bg-amber-100 text-amber-600 border-amber-300 shadow-2xs'
+                    }`}
+                    title="Metodologi Machine Learning 3 Model (Champion-Challenger)"
+                    aria-label="Metodologi Machine Learning 3 Model (Champion-Challenger)"
                   >
-                    <Lightbulb className="w-4 h-4 fill-amber-100 text-amber-500" />
+                    <Lightbulb className="w-3.5 h-3.5 sm:w-4 sm:h-4 fill-amber-400 text-amber-600 lamp-blink-glow" />
                   </button>
                 </div>
               </div>
             </div>
             {showForecastInfo && (
-              <div className="mt-2 ml-3 text-xs text-slate-700 bg-amber-50 border border-amber-200/60 p-2.5 rounded-lg font-medium leading-relaxed shadow-sm animate-in fade-in duration-200 max-w-md">
-                Proyeksi pergerakan harga pangan strategis 1 dan 3 bulan ke depan menggunakan model Machine Learning terintegrasi.
+              <div className="mt-2 bg-gradient-to-br from-amber-50 via-yellow-50/80 to-emerald-50 border border-amber-300/80 rounded-2xl p-3.5 text-slate-800 shadow-sm text-left animate-in fade-in slide-in-from-top-2 duration-200">
+                <div className="flex items-center justify-between pb-1.5 border-b border-amber-200">
+                  <span className="text-[11px] font-black uppercase tracking-tight text-amber-950 flex items-center gap-1.5">
+                    <Lightbulb className="w-3.5 h-3.5 fill-amber-500 text-amber-700 shrink-0" />
+                    Metodologi Machine Learning 3 Model (Champion-Challenger)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowForecastInfo(false)}
+                    className="text-slate-400 hover:text-slate-700 p-0.5 rounded-md hover:bg-black/5 cursor-pointer"
+                    aria-label="Tutup Info"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                <div className="pt-2 text-xs leading-relaxed text-slate-700 space-y-1.5">
+                  <p>
+                    <strong>3 Arsitektur Model Machine Learning:</strong> Sistem secara independen melatih dan menguji 3 arsitektur model pada data deret waktu harga setiap komoditas:
+                  </p>
+                  <ul className="list-disc pl-4 space-y-1">
+                    <li>
+                      <strong>OLS (Ordinary Least Squares):</strong> Regresi time-series klasik dengan dekomposisi musiman serta kovariat makroekonomi inflasi.
+                    </li>
+                    <li>
+                      <strong>GBDT (Gradient Boosted Decision Trees):</strong> Model pohon ensemble adaptif yang menangkap interaksi non-linear dan shock harga eksternal.
+                    </li>
+                    <li>
+                      <strong>Random Forest:</strong> Model pohon ensemble berbasis bootstrap agregasi yang andal mereduksi variansi dan menjaga stabilitas proyeksi.
+                    </li>
+                  </ul>
+                  <p>
+                    <strong>Skema Champion-Challenger:</strong> Ketiga model diadu secara back-testing pada data historis aktual. Model dengan nilai <strong>MAPE (Mean Absolute Percentage Error)</strong> terkecil otomatis dipilih sebagai <em>Champion</em> (pemenang) yang angka proyeksinya (+1 dan +3 bulan) disajikan di dashboard ini.
+                  </p>
+                </div>
               </div>
             )}
           </div>
@@ -518,11 +557,16 @@ export default function ForecastPanel({ livePrices, onSwitchView }: ForecastPane
               <h3 className="font-extrabold text-slate-800 text-sm sm:text-base leading-none uppercase tracking-wide flex items-center gap-2">
                 <span>EARLY WARNING SYSTEM (ML)</span>
                 <button
+                  type="button"
                   onClick={() => setShowEwsInfo(!showEwsInfo)}
-                  className="p-1 hover:bg-amber-100/50 rounded-full transition-colors cursor-pointer text-amber-500 hover:text-amber-600 focus:outline-none shrink-0"
+                  className={`p-1.5 rounded-full transition-all border flex items-center justify-center cursor-pointer shrink-0 ${
+                    showEwsInfo
+                      ? 'bg-amber-400 text-amber-950 border-amber-500 shadow-sm ring-2 ring-amber-300 scale-105'
+                      : 'bg-amber-50 hover:bg-amber-100 text-amber-600 border-amber-300 shadow-2xs'
+                  }`}
                   title="Metodologi EWS"
                 >
-                  <Lightbulb className="w-4 h-4 fill-amber-100 text-amber-500" />
+                  <Lightbulb className="w-3.5 h-3.5 sm:w-4 sm:h-4 fill-amber-400 text-amber-600 lamp-blink-glow" />
                 </button>
               </h3>
             </div>

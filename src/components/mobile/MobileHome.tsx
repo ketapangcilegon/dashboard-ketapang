@@ -760,7 +760,7 @@ export default function MobileHome({
               title="Konsep & Metodologi SAGON"
               aria-label="Konsep & Metodologi SAGON"
             >
-              <Lightbulb className="w-3.5 h-3.5 fill-amber-400 text-amber-600" />
+              <Lightbulb className="w-3.5 h-3.5 fill-amber-400 text-amber-600 lamp-blink-glow" />
             </button>
             <button 
               onClick={() => onNavigate('harga_full')}
@@ -933,7 +933,7 @@ export default function MobileHome({
               title="Metodologi 3 Model ML (Champion-Challenger)"
               aria-label="Metodologi 3 Model ML"
             >
-              <Lightbulb className="w-4 h-4 fill-amber-300 text-amber-300" />
+              <Lightbulb className="w-4 h-4 fill-amber-300 text-amber-300 lamp-blink-glow" />
             </button>
             <button 
               onClick={() => onNavigate('forecasting')}
@@ -1168,7 +1168,7 @@ export default function MobileHome({
               title="Konsep & Metodologi 4-Dimensi EWS"
               aria-label="Konsep & Metodologi EWS"
             >
-              <Lightbulb className="w-3.5 h-3.5 fill-amber-400 text-amber-600" />
+              <Lightbulb className="w-3.5 h-3.5 fill-amber-400 text-amber-600 lamp-blink-glow" />
             </button>
             <button 
               onClick={() => onNavigate('forecasting')}
@@ -1446,7 +1446,7 @@ export default function MobileHome({
               title="Konsep & Metodologi FSVA 43 Kelurahan"
               aria-label="Konsep & Metodologi FSVA"
             >
-              <Lightbulb className="w-3.5 h-3.5 fill-amber-400 text-amber-600" />
+              <Lightbulb className="w-3.5 h-3.5 fill-amber-400 text-amber-600 lamp-blink-glow" />
             </button>
             <button
               type="button"
@@ -1542,7 +1542,7 @@ export default function MobileHome({
               title="Informasi Ekosistem Fitur Utama"
               aria-label="Informasi Fitur Utama"
             >
-              <Lightbulb className="w-3.5 h-3.5 fill-amber-400 text-amber-600" />
+              <Lightbulb className="w-3.5 h-3.5 fill-amber-400 text-amber-600 lamp-blink-glow" />
             </button>
             <button 
               onClick={onOpenCatalog}

@@ -59,7 +59,7 @@ Jangan menyamakan:
 
 * **KEDAULATAN PANGAN** → hak negara dan masyarakat menentukan kebijakan serta sistem pangan secara mandiri sesuai potensi sumber daya lokal.
 * **KEMANDIRIAN PANGAN** → kemampuan memproduksi pangan beraneka ragam dari dalam negeri/daerah sendiri.
-  * *Kemandirian ≠ Ketahanan Pangan*: Kota Cilegon memiliki **Ketahanan Pangan sangat baik** (IKP tinggi, akses ekonomi & logistik kuat), meskipun **Kemandirian produksi beras lokal sekitar 27,15%** karena karakter wilayah kota industri dengan keterbatasan lahan sawah baku (1.151,97 Ha).
+  * *Kemandirian ≠ Ketahanan Pangan*: Kota Cilegon memiliki **Ketahanan Pangan sangat baik** (IKP tinggi, akses ekonomi & logistik kuat), meskipun **Kemandirian produksi beras lokal sekitar 25,56%** (8.708,23 Ton beras bersih dari 13.772,30 Ton GKG × 63,23% terhadap kebutuhan 34.067,45 Ton/tahun) karena karakter wilayah kota industri dengan keterbatasan lahan sawah baku (1.151,97 Ha).
 * **KETAHANAN PANGAN** → kondisi pangan tersedia, terjangkau, dimanfaatkan secara aman, bergizi, dan berkelanjutan.
 
 ---

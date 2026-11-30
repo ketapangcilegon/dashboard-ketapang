@@ -62,6 +62,8 @@ export default function MobileTopBar({
         return { title: 'Pilar Pemanfaatan', subtitle: 'Konsumsi Gizi, PPH & Kesehatan' };
       case 'sumber_data':
         return { title: 'Sumber Data & Referensi', subtitle: 'Katalog Metadata Resmi Pemerintah' };
+      case 'glosarium':
+        return { title: 'Glosarium PANCI', subtitle: 'Glosarium & Terminologi Ketahanan Pangan' };
       case 'tentang':
         return { title: 'Tentang Aplikasi', subtitle: 'Sistem Intelijen Ketahanan Pangan' };
       case 'profil_menu':

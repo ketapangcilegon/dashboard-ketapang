@@ -29,7 +29,8 @@ export function getLocalFeatureAccess(): FeatureAccessSettings {
 }
 
 export function useFeatureAccess() {
-  const [settings, setSettings] = useState<FeatureAccessSettings>(() => getLocalFeatureAccess());
+  // Inisialisasi identik antara SSR dan hidrasi awal untuk mencegah React hydration mismatch
+  const [settings, setSettings] = useState<FeatureAccessSettings>(DEFAULT_SETTINGS);
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
   const fetchSettings = useCallback(async () => {
@@ -52,6 +53,7 @@ export function useFeatureAccess() {
   }, []);
 
   useEffect(() => {
+    setSettings(getLocalFeatureAccess());
     fetchSettings();
 
     // Listen for cross-component / cross-window updates

@@ -119,7 +119,7 @@ export default function MobileIkpPouChart() {
             title="Konsep & Metodologi IKP & PoU"
             aria-label="Konsep & Metodologi IKP & PoU"
           >
-            <Lightbulb className="w-3.5 h-3.5 fill-amber-400 text-amber-600" />
+            <Lightbulb className="w-3.5 h-3.5 fill-amber-400 text-amber-600 lamp-blink-glow" />
           </button>
         </div>
 

@@ -368,7 +368,7 @@ export default function AIInsightPanel({
                   className="p-1 hover:bg-orange-100/60 rounded-full transition-colors cursor-pointer text-orange-500 hover:text-orange-600 focus:outline-none shrink-0"
                   title="Catatan Data Indikator"
                 >
-                  <Lightbulb className="w-4 h-4 fill-orange-200 text-orange-500" />
+                  <Lightbulb className="w-4 h-4 fill-orange-200 text-orange-500 lamp-blink-glow" />
                 </button>
               </div>
               <div className="flex items-center gap-2 mt-0.5">
