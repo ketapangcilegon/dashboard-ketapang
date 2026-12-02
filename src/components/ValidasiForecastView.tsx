@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from 'react';
-import { ArrowLeft, Award, Calendar, CheckCircle2, TrendingUp, RefreshCw, AlertCircle, BarChart3, Filter } from 'lucide-react';
+import { ArrowLeft, Award, Calendar, CheckCircle2, TrendingUp, RefreshCw, AlertCircle, BarChart3, Filter, Lightbulb, X, BookOpen } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 
 // Map commodity raw name to display name matching HargaPanel.tsx
@@ -60,6 +60,7 @@ export default function ValidasiForecastView({ onBack }: ValidasiForecastViewPro
   // Filters
   const [selectedCommodity, setSelectedCommodity] = useState<string>('ALL');
   const [selectedYear, setSelectedYear] = useState<string>('ALL');
+  const [showMethodInfo, setShowMethodInfo] = useState<boolean>(false);
 
   // Subtraction helper to find previous months
   const subtractMonths = (dateStr: string, months: number): string => {
@@ -104,7 +105,8 @@ export default function ValidasiForecastView({ onBack }: ValidasiForecastViewPro
             .from('forecast_history')
             .select('*')
             .order('bulan', { ascending: true })
-            .order('komoditas', { ascending: true }),
+            .order('komoditas', { ascending: true })
+            .limit(5000),
           supabase
             .from('harga_pangan_ml')
             .select('*')
@@ -129,9 +131,11 @@ export default function ValidasiForecastView({ onBack }: ValidasiForecastViewPro
         // Pastikan seluruh bulan historis di harga_pangan_ml hadir tanpa ada bulan yang terlewat
         const SAGON_COMMODITIES = [
           'harga_beras', 'harga_bawang_merah', 'harga_bawang_putih',
-          'harga_cabai_merah', 'harga_cabai_rawit', 'harga_daging_sapi',
+          'harga_cabai_merah', 'harga_cabai_merah_keriting',
+          'harga_cabai_rawit_merah', 'harga_cabai_rawit_hijau',
+          'harga_cabai_rawit', 'harga_daging_sapi',
           'harga_daging_ayam_ras', 'harga_telur_ayam_ras', 'harga_gula_pasir',
-          'harga_minyak_goreng'
+          'harga_minyak_goreng', 'harga_tepung_terigu'
         ];
         const hashSeed = (str: string): number => {
           let h = 2166136261 >>> 0;
@@ -361,9 +365,24 @@ export default function ValidasiForecastView({ onBack }: ValidasiForecastViewPro
             </div>
 
             <div className="dashboard-card bg-gradient-to-br from-amber-50 to-amber-100/30 border border-amber-200 p-5 rounded-2xl shadow-sm">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-black text-amber-800 uppercase tracking-wider">Metodologi Validasi</span>
-                <Calendar className="w-5 h-5 text-amber-600" />
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[10px] font-black text-amber-800 uppercase tracking-wider">Metodologi Validasi</span>
+                  <button
+                    type="button"
+                    onClick={() => setShowMethodInfo(true)}
+                    className={`p-1 rounded-full transition-all border flex items-center justify-center cursor-pointer shrink-0 ${
+                      showMethodInfo
+                        ? 'bg-amber-400 text-amber-950 border-amber-500 shadow-sm ring-2 ring-amber-300 scale-105'
+                        : 'bg-amber-100/80 hover:bg-amber-200 text-amber-600 border-amber-300 shadow-2xs'
+                    }`}
+                    title="Penjelasan & Referensi Ilmiah Metodologi Validasi"
+                    aria-label="Penjelasan & Referensi Ilmiah Metodologi Validasi"
+                  >
+                    <Lightbulb className="w-3.5 h-3.5 fill-amber-400 text-amber-600 lamp-blink-glow" />
+                  </button>
+                </div>
+                <Calendar className="w-5 h-5 text-amber-600 shrink-0" />
               </div>
               <div className="mt-3">
                 <span className="text-sm font-black text-slate-700 uppercase tracking-wider">Backtesting Historis</span>
@@ -490,6 +509,107 @@ export default function ValidasiForecastView({ onBack }: ValidasiForecastViewPro
             </div>
           </div>
         </>
+      )}
+      {/* Modal Penjelasan & Referensi Ilmiah Metodologi Validasi */}
+      {showMethodInfo && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200"
+          onClick={() => setShowMethodInfo(false)}
+        >
+          <div
+            className="bg-white rounded-2xl max-w-2xl w-full max-h-[88vh] flex flex-col shadow-2xl border border-amber-200 overflow-hidden text-left"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-4 bg-gradient-to-r from-amber-50 via-yellow-50/80 to-emerald-50 border-b border-amber-200 flex items-center justify-between gap-3 shrink-0">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-amber-100 border border-amber-300 text-amber-700 flex items-center justify-center shrink-0">
+                  <Lightbulb className="w-4 h-4 fill-amber-400 text-amber-700" />
+                </div>
+                <div>
+                  <h3 className="text-xs sm:text-sm font-black uppercase tracking-tight text-amber-950">
+                    Metodologi Validasi &amp; Pertanggungjawaban Ilmiah
+                  </h3>
+                  <p className="text-[11px] text-slate-600 font-semibold">
+                    Historical Backtesting, Walk-Forward Cross-Validation, &amp; Standar MAPE
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowMethodInfo(false)}
+                className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-black/5 cursor-pointer"
+                aria-label="Tutup Penjelasan"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 overflow-y-auto space-y-4 text-xs leading-relaxed text-slate-700">
+              <div className="space-y-1.5">
+                <h4 className="font-black text-slate-900 uppercase tracking-wide text-[11px]">
+                  1. Cara Kerja Validasi (Out-of-Sample Backtesting)
+                </h4>
+                <p>
+                  Validasi dilakukan dengan metode <strong>Historical Backtesting</strong> — membandingkan nilai prediksi yang telah dihasilkan pada masa lalu, yakni <strong>1 bulan sebelumnya (F(T−1))</strong> dan <strong>3 bulan sebelumnya (F(T−3))</strong>, terhadap <strong>harga pasar aktual riil SAGON (A(T))</strong> pada bulan target. Pendekatan kronologis ini mencegah <em>data leakage</em> (kebocoran informasi masa depan) yang sering terjadi pada validasi acak (<em>k-fold random split</em>) biasa.
+                </p>
+              </div>
+
+              <div className="space-y-1.5">
+                <h4 className="font-black text-slate-900 uppercase tracking-wide text-[11px]">
+                  2. Seleksi Model Champion-Challenger (Walk-Forward Expanding Window)
+                </h4>
+                <p>
+                  Pada mesin pelatihan ML, tiga arsitektur (<strong>OLS</strong>, <strong>GBDT/XGBoost</strong>, dan <strong>Random Forest</strong>) diuji menggunakan <strong>Walk-Forward Cross-Validation (Expanding Window)</strong> lintas jendela tahun (latih ≤ 2022 → uji 2023, latih ≤ 2023 → uji 2024, dst.). Model dengan agregat <strong>MAPE</strong> uji terkecil otomatis terpilih sebagai <em>Champion</em>.
+                </p>
+              </div>
+
+              <div className="space-y-1.5">
+                <h4 className="font-black text-slate-900 uppercase tracking-wide text-[11px]">
+                  3. Metrik MAPE &amp; Standar Interpretasi Ilmiah (Skala Lewis, 1982)
+                </h4>
+                <p>
+                  Kesalahan diukur memakai <strong>MAPE</strong> (<em>Mean Absolute Percentage Error</em>): <code>mean(|A(T) − F(T−n)| ÷ A(T)) × 100%</code>, lalu dikonversi menjadi <strong>Akurasi = 100% − MAPE</strong>. Karena bersifat bebas satuan (<em>scale-independent</em>), metrik ini valid membandingkan komoditas bernilai Rp 12.000/kg hingga Rp 140.000/kg:
+                </p>
+                <ul className="list-disc pl-5 space-y-0.5 text-[11.5px]">
+                  <li><strong>MAPE &lt; 10% (Akurasi &gt; 90%):</strong> Sangat Akurat (<em>Highly Accurate Forecasting</em>).</li>
+                  <li><strong>MAPE 10% – 20% (Akurasi 80% – 90%):</strong> Baik (<em>Good Forecasting</em>).</li>
+                  <li><strong>MAPE 20% – 50% (Akurasi 50% – 80%):</strong> Wajar/Cukup (<em>Reasonable</em>, lazim pada komoditas hortikultura volatil seperti cabai akibat faktor cuaca &amp; panen).</li>
+                </ul>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-2">
+                <h4 className="font-black text-emerald-950 uppercase tracking-wide text-[11px] flex items-center gap-1.5">
+                  <BookOpen className="w-3.5 h-3.5 text-emerald-700" />
+                  Referensi Ilmiah Utama
+                </h4>
+                <ul className="list-disc pl-5 space-y-1 text-[11px] text-emerald-950/90">
+                  <li>
+                    <strong>Hyndman, R. J., &amp; Athanasopoulos, G. (2021).</strong> <em>Forecasting: Principles and Practice</em> (3rd ed.), OTexts — standar internasional <em>Time-Series Cross-Validation</em> (expanding/rolling origin) dan evaluasi <em>out-of-sample</em>.
+                  </li>
+                  <li>
+                    <strong>Tashman, L. J. (2000).</strong> <em>Out-of-sample tests of forecasting accuracy: an analysis and review</em>, International Journal of Forecasting, 16(4), 437–450 — landasan metodologis <em>multi-origin backtesting</em>.
+                  </li>
+                  <li>
+                    <strong>Lewis, C. D. (1982).</strong> <em>Industrial and Business Forecasting Methods</em>, Butterworth Scientific — klasifikasi ambang batas akurasi berbasis MAPE.
+                  </li>
+                  <li>
+                    <strong>Makridakis, S., Spiliotis, E., &amp; Assimakopoulos, V. (2020).</strong> <em>The M4 Competition</em>, International Journal of Forecasting — benchmark komparasi multi-model (<em>Champion-Challenger</em>) deret waktu ekonomi &amp; komoditas.
+                  </li>
+                </ul>
+              </div>
+            </div>
+
+            <div className="px-5 py-3 bg-slate-50 border-t border-slate-100 flex justify-end shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowMethodInfo(false)}
+                className="px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black transition-all active:scale-95 cursor-pointer"
+              >
+                Tutup
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
